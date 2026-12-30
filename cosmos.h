@@ -40,7 +40,7 @@ static const short atlasCoast[]={
  6,-92,47,-88,49,-84,47,-81,46,-79,44,-83,42,-85,45,-87,42,-87,46,999,
  0};
 
-static unsigned char globe[256][512][4];
+static unsigned char atlasPixels[256][512][4];
 static V earthDir(float lon,float lat){
     float a=(lon+25)*(PI/180),b=lat*(PI/180);
     return v(sn(a)*cs(b),sn(b),cs(a)*cs(b));
@@ -75,7 +75,7 @@ static V seaTint(float y,float cloud){
    Alpha packs region (top three bits) and cloud coverage (low five). */
 static unsigned char *earthMap(void){
     static unsigned char land[256][512];
-    if(globe[0][0][0])return &globe[0][0][0];
+    if(atlasPixels[0][0][0])return &atlasPixels[0][0][0];
     for(const short *path=atlasCoast;*path;){
         int id=*path++;
         const short *end=path;
@@ -135,10 +135,10 @@ static unsigned char *earthMap(void){
                  +.08f*texNoise(sx,sy,1)+.05f*d;
         int cloud=(int)(ease((fog-.505f)*3.9f)*29+.5f);
         c=atlasMix(c,v(245,251,255),cloud/31.f);
-        unsigned char *t=globe[y][x];
+        unsigned char *t=atlasPixels[y][x];
         t[0]=c.x;t[1]=c.y;t[2]=c.z;t[3]=id*32+cloud;
     }
-    return &globe[0][0][0];
+    return &atlasPixels[0][0][0];
 }
 /* Bounded atan2 for selecting the same map texel in freestanding C. */
 static float globeAngle(float y,float x){
@@ -151,7 +151,7 @@ static float globeAngle(float y,float x){
 static unsigned char *earthPixel(V n){
     int i=(int)__builtin_floorf(512*(155.f/360+globeAngle(n.x,n.z)/TAU));
     int j=(int)(256*(.5f+globeAngle(n.y,__builtin_sqrtf(n.x*n.x+n.z*n.z))/PI));
-    return globe[j<0?0:j>255?255:j][i&511];
+    return atlasPixels[j<0?0:j>255?255:j][i&511];
 }
 static int earthId(V n){
     int i=earthPixel(n)[3]>>5;

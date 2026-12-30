@@ -136,6 +136,14 @@ static float textWidth(float size){
     }
     return (em+.25f)*size;
 }
+static int atHome(void){return stage==1&&home;}
+static int hudTarget(void){
+    return !atHome()&&!won&&closest>=0&&closest<total&&
+           live(closest)&&canTake(&items[closest]);
+}
+static void fitLabel(float x,float y,float maxW,float size,uint c,int align){
+    txt(buf,x,y,min(size,maxW/max(1,textWidth(1))),c,align,700);
+}
 static void top(void){
     float x=width-80,y=34;
     disk(x,y,19,0);disk(x+48,y,19,0);
@@ -153,25 +161,51 @@ static void top(void){
     panel(left,t,w,70,17,INK,.86f,0);
     panel(left,t,w,70,17,WHITE,.23f,1);
     line(split,t+12,split,t+58,LILAC,.25f,1);
-    clearText();append("直径   /   ");append(sceneName[stage]);
+    clearText();append("直径   /   ");append(atHome()?"家":sceneName[stage]);
     txt(buf,left+13,t+16,11,ICE,0,700);
     clearText();measure(diam);
     float maxWidth=split-left-24;
     float size=min(wide?24:21,maxWidth/max(1,textWidth(1)));
     txt(buf,left+12,t+44,size,WHITE,0,800);
 
-    int locked=nextBig>=0;
-    float threshold=locked?items[nextBig].gate:stage==0?117.f:stage==1?63.f:0;
+    int house=atHome();
+    int locked=!house&&nextBig>=0&&nextBig<total&&
+               live(nextBig)&&!items[nextBig].broken&&items[nextBig].gate>diam;
+    float threshold=locked?items[nextBig].gate:stage==0?HOUSE_GATE:stage==1?COAST_GATE:0;
     float f=threshold>previousGate?sat((diam-previousGate)/(threshold-previousGate)):1;
-    const char *goal=locked?items[nextBig].name:stage<2?sceneName[stage+1]:items[hub].name;
-    txt(locked?"次の解禁":stage<2?"次の舞台":stage==4?"最終目標":"目標",a,t+15,11,LILAC,0,600);
-    if(threshold>0){
-        clearText();measure(threshold);
-        txt(buf,r,t+15,min(12,(r-a-48)/textWidth(1)),ICE,2,700);
+    if(house){
+        /* This is the house sequence's timeline. Diameter still comes
+           exclusively from mass that has crossed the event horizon. */
+        f=sat(houseClock/10.8f);
+        txt("街へ",a,t+15,11,LILAC,0,600);
+        clearText();digits((int)(100*f),1);append(" %");
+        fitLabel(r,t+15,r-a-31,12,ICE,2);
+        clearText();append(f>=1?"街に到着":"家を吸収中");
+    }else{
+        const char *title=locked?"次の解禁":stage<2?"次の舞台":stage==4?"最後の目標":"目標";
+        const char *goal=locked?items[nextBig].name:stage==0?"家":stage==1?sceneName[2]:
+                         hub>=0&&hub<total?items[hub].name:sceneName[stage];
+        txt(title,a,t+15,11,LILAC,0,600);
+        if(threshold>0){
+            clearText();measure(threshold);
+            fitLabel(r,t+15,max(16,r-a-48),12,ICE,2);
+        }
+        clearText();append(won?"クリア！":goal);
     }
-    txt(goal,a,t+36,wide?16:14,GOLD,0,700);
+    fitLabel(a,t+36,r-a,wide?16:14,GOLD,0);
     panel(a,t+52,r-a,5,2.5f,0x4b6278,.97f,0);
     if(f>0)panel(a,t+52,max(5,(r-a)*f),5,2.5f,ICE,1,0);
+}
+/* A bearing in the movement plane. Positive Z is towards the
+   player at the bottom of the screen, independently of elevation. */
+static void bearing(float x,float y,float u,float w,float size,uint col){
+    float m=__builtin_sqrtf(u*u+w*w);
+    if(m<.000001f)return;
+    u/=m;w/=m;
+    float tipX=x+size*u,tipY=y+size*w;
+    float baseX=x-.68f*size*u,baseY=y-.68f*size*w;
+    tri(tipX,tipY,baseX+.717f*size*w,baseY-.717f*size*u,
+        baseX-.717f*size*w,baseY+.717f*size*u,col,1,0);
 }
 static void nav(void){
     float r=wide?57:52;
@@ -181,11 +215,13 @@ static void nav(void){
         line(mx+14*j,my,mx+r*j,my,LILAC,.21f,1);
         line(mx,my+14*j,mx,my+r*j,LILAC,.21f,1);
     }
+    int guided=hudTarget();
+    V target=sub(aim,player);
     float range=max(6*diam,pull()*4);
     if(stage==3)range=12750;
     for(int i=0;i<total;i++){
         Item *o=&items[i];
-        if(!o->pieces||o->broken||(o->land&&items[earth].broken))continue;
+        if(atHome()||!live(i)||!o->pieces||o->broken||(guided&&i==closest))continue;
         V rel=sub(o->pos,player);
         float dist=__builtin_sqrtf(rel.x*rel.x+rel.z*rel.z);
         int can=canTake(o);
@@ -193,7 +229,24 @@ static void nav(void){
         float k=(r-7)/max(range,dist);
         float x=mx+k*rel.x,y=my+k*rel.z;
         circle(x,y,can?2.45f:1.65f,can?GOLD:LILAC,can?.96f:.5f,0);
-        if(i==closest)circle(x,y,5,ICE,1,1.4f);
+    }
+    if(guided){
+        float dist=__builtin_sqrtf(target.x*target.x+target.z*target.z);
+        if(dist>.12f*pull()){
+            float u=target.x/dist,w=target.z/dist;
+            float lenPx=clamp(dist*(r-7)/range,34,r-8);
+            float x=mx+u*lenPx,y=my+w*lenPx;
+            line(mx,my,x,y,ICE,.81f,1.6f);
+            circle(x,y,7,INK,.97f,0);
+            bearing(x,y,u,w,6.24f,ICE);
+        }else circle(mx,my,13,ICE,.86f,1.6f);
+    }
+    if(!atHome()){
+        for(int j=-1;j<=1;j+=2){
+            float y=my+j*(r+4);
+            panel(mx-16,y-7,32,14,7,INK,.88f,0);
+            center(j<0?"奥":"手前",mx,y,10.5f,LILAC);
+        }
     }
     V vec=controls();
     float m=max(1,len(vec));
@@ -208,6 +261,7 @@ static void nav(void){
         float x=bx,y=by+66*j;
         int col=on?INK:ICE;
         disk(x,y,28,on);
+        if(assisting&&guided&&dir*target.y>0)circle(x,y,31,GOLD,.92f,2);
         tri(x-10,y-5+dir*4,x,y-5-dir*5,x+10,y-5+dir*4,col,1,3);
         center(j?"下降":"上昇",x,y+11,11,on?INK:WHITE);
         if(wide&&!touch){
@@ -216,9 +270,15 @@ static void nav(void){
         }
     }
     float cx=width/2+(width<480?17:0),yy=height-37;
-    clearText();append("高さ  ");measure(player.y);
-    panel(cx-66,yy-14,132,28,14,INK,.78f,0);
-    center(buf,cx,yy,min(13,120/textWidth(1)),ICE);
+    clearText();
+    if(stage==3){
+        append("地表から  ");
+        measure(max(0,len(sub(player,globeCenter))-6371.f));
+    }else{
+        append("高さ  ");measure(player.y);
+    }
+    panel(cx-66,yy-14,132,28,14,INK,.82f,0);
+    fitLabel(cx,yy,120,13,ICE,1);
     if(!started){
         int tiny=width<495&&height<490;
         const char *hint=touch?(tiny?"ドラッグで移動":"ドラッグで移動　▲▼で上下"):
@@ -226,7 +286,10 @@ static void nav(void){
         float y=height-((width<495&&!tiny)?160:81),w=tiny?146:touch?228:272;
         panel(cx-w/2,y-18,w,36,18,INK,.83f,0);
         center(hint,cx,y,tiny?11:14,WHITE);
-    }else if(n&&active>=0){
+    }else if(stage==2&&arrival>.2f){
+        panel(cx-83,yy-52,166,32,16,INK,.82f,0);
+        center("移動で島を吸収",cx,yy-36,13,GOLD);
+    }else if(n&&active>=0&&active<total){
         clearText();append(items[active].name);
         append(burst>.1f?"を分解":"を吸収中");
         float w=width<480?155:198;
@@ -235,61 +298,117 @@ static void nav(void){
     }
 }
 
-/* Project solid endpoints, not the enclosing sphere. A long pencil
-   should get a tag just above the ferrule, never on the barrel. */
-static void guide(void){
-    if(closest<0||n||advance||arrival>.2f)return;
-    Item *o=&items[closest];
-    V rel=sub(o->pos,player),q=project(o->pos);
-    float x=q.x/scale,y=q.y/scale;
-    if(q.z<0){
-        x=width*.5f+rel.x*width/max(.001f,diam);
-        y=height*.5f+(ss*rel.z-cc*rel.y)*height/max(.001f,diam);
+/* Project the actual closest point. Screen Y mixes altitude and depth,
+   so the directions below are calculated separately in world axes. */
+static void directionText(V rel,float extent,float distance){
+    clearText();
+    float horiz=__builtin_sqrtf(rel.x*rel.x+rel.z*rel.z);
+    float cutoff=max(extent*.125f,horiz*.27f);
+    int side=ab(rel.x)>cutoff;
+    int depth=ab(rel.z)>cutoff;
+    int heightNeeded=ab(rel.y)>max(.27f*extent,.065f*distance);
+    if(side)append(rel.x<0?"左":"右");
+    if(depth)append(rel.z<0?"奥":"手前");
+    if(side||depth)append("へ");
+    if(assisting){
+        if(at)append("　");
+        append(rel.y>0?"上昇補助中":"下降補助中");
+    }else if(heightNeeded||!at){
+        if(at)append("　");
+        append(rel.y>0?"上へ ":"下へ ");
+        measure(ab(rel.y));
     }
-    float upper=y,lower=y;
-    if(o->land){upper-=o->radius*q.z/scale;lower+=o->radius*q.z/scale;}
-    else for(int i=o->start;i<o->end;i++){
-        Part *p=&parts[i];
-        for(int end=0;end<1+(p->shape==ROD);end++){
-            V a=project(end?p->q:p->p);
-            if(a.z<=0)continue;
-            float r=p->shape==ROD?(end?p->b:p->a):p->half.y*cc+p->half.z*ss;
-            upper=min(upper,(a.y-a.z*r)/scale);
-            lower=max(lower,(a.y+a.z*r)/scale);
+}
+/* Fit the label to the free space on either side of the contact mark.
+   The score favours a short leader without covering the hole or controls. */
+static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
+    float best=1.e19f;
+    V pos=v(0,0,0);
+    for(int j=0;j<8;j++){
+        float u=j==2||j==4||j==6?-1:j==3||j==5||j==7?1:0;
+        float w=j==0||j==4||j==5?-1:j==1||j==6||j==7?1:0;
+        float sx=clamp(x+u*(pad+24),pad+15,width-pad-15);
+        float topEdge=sx-pad<(wide?352:293)?119:36;
+        if(sx+pad>width-112)topEdge=max(topEdge,89);
+        float bottomEdge=height-34;
+        if(sx-pad<mx+71)bottomEdge=min(bottomEdge,my-(wide?100:95));
+        if(sx+pad>bx-(wide?65:39))bottomEdge=min(bottomEdge,by-67);
+        if(ab(sx-width*.5f)<pad+145){
+            float margin=!started?(width<495&&height>=490?212:132):n?124:89;
+            bottomEdge=min(bottomEdge,height-margin);
         }
+        if(bottomEdge<topEdge)bottomEdge=topEdge;
+        float sy=clamp(y+w*58,topEdge,bottomEdge);
+        float dx=max(0,ab(sx-hx)-pad),dy=max(0,ab(sy-hy)-22);
+        float score=ab(sx-x)+ab(sy-y)+j*2;
+        if(ab(sx-x)<pad+10&&ab(sy-y)<33)score+=370;
+        if(dx<radius*1.89f+8&&dy<radius*1.27f+9)
+            score+=580-2*min(139,dx+dy);
+        if(score<best){best=score;pos=v(sx,sy,0);}
     }
-    clearText();append(o->name);
-    if(ab(rel.y)>.56f*pull()){
-        append(rel.y>0?"  ↑ ":"  ↓ ");measure(ab(rel.y));
+    return pos;
+}
+static void guide(void){
+    if(!hudTarget()||arrival>.35f||burst>.61f)return;
+    V rel=sub(aim,player),q=project(aim),h=project(player);
+    float extent=pull(),distance=len(rel),gap=max(0,distance-extent);
+    if(distance<.000001f)return;
+    float hx=h.x/scale,hy=h.y/scale,hr=max(1,diam*h.z*.5f/scale);
+    float x=q.x/scale,y=q.y/scale;
+    int off=q.z<0||x<10||x>width-10||y<10||y>height-10;
+    if(off){
+        /* Aim along the projected ray even if the contact is behind
+           the camera. Fall back to depth for an axial approach. */
+        V d=q.z>0?v(x-hx,y-hy,0):v(rel.x,ss*rel.z-cc*rel.y,0);
+        if(len(d)<.00001f) d=v(0,rel.z<0?-1:1,0);
+        d=unit(d);
+        float k=min((d.x<0?hx:width-hx)/max(.00001f,ab(d.x)),
+                    (d.y<0?hy:height-hy)/max(.00001f,ab(d.y)));
+        x=hx+k*d.x;y=hy+k*d.y;
     }
-    float pad=clamp(textWidth(12.5f)*.5f+13,34,width*.33f);
-    float xx=clamp(x,pad+21,width-pad-21);
-    float low=xx-pad<350?106:36;
-    if(xx+pad>width-110)low=max(low,74);
-    float high=height-112;
-    if(xx-pad<138||xx+pad>width-90)high=height-163;
-    if(height<445)high=height-101;
-    float yy=clamp(upper-29,low,high);
-    int outside=q.z<0||x<12||x>width-12||y<low-25||y>high+65;
-    V h=project(player);
-    float hx=h.x/scale,hy=h.y/scale,hr=diam*h.z*.5f/scale;
-    int below=0;
-    if(!outside && y>hy && lower+26<=high){yy=lower+26;below=1;}
-    if(ab(xx-hx)<hr*2.2f+pad && ab(yy-hy)<hr*1.8f+23){
-        below=y>hy && hy+1.8f*hr+23<high;
-        yy=clamp(hy+(below?1:-1)*(1.8f*hr+23),low,high);
+    clearText();append(items[closest].name);
+    float nameWidth=textWidth(13);
+    clearText();
+    if(gap>extent*.002f){append("あと ");measure(gap);}
+    else append("吸収圏内");
+    float gapWidth=textWidth(11.5f);
+    directionText(rel,extent,distance);
+    float pad=clamp(.5f*max(nameWidth+gapWidth+14,textWidth(12))+11,65,min(111,width*.339f));
+    V tag=tagLocation(x,y,pad,hx,hy,hr);
+    float tx=tag.x,ty=tag.y;
+    V dir=unit(v(x-tx,y-ty,0));
+    float reach=1/max(.0001f,max(ab(dir.x)/(pad+5),ab(dir.y)/27));
+    float px=tx+reach*dir.x,py=ty+reach*dir.y;
+    int visible=!off && (x>(wide?352:293)||y>88) && (x<width-104||y>63) &&
+                !hit(x,y,mx,my,69)&&!hit(x,y,bx,by+33,79)&&
+                (ab(x-hx)>1.3f*hr||ab(y-hy)>1.13f*hr);
+    if(visible){
+        float d=len(v(x-tx,y-ty,0));
+        if(d>reach+7&&d<reach+86){
+            line(tx,ty,x,y,INK,.78f,3);
+            line(tx,ty,x,y,ICE,.96f,1.12f);
+        }
+        circle(x,y,5.5f,INK,.84f,0);
+        circle(x,y,4.2f,ICE,.99f,1.65f);
+        circle(x,y,1,WHITE,.96f,0);
     }
-    panel(xx-pad,yy-13,2*pad,26,13,INK,.84f,0);
-    panel(xx-pad,yy-13,2*pad,26,13,ICE,.64f,1);
-    center(buf,xx,yy,min(12.5f,(pad*2-12)/textWidth(1)),ICE);
-    V dir=outside?unit(v(x-xx,y-yy,0)):v(0,below?-1:1,0);
-    if(ab(dir.x)+ab(dir.y)<.001f)dir=v(0,1,0);
-    float distance=1/max(ab(dir.x)/(pad+8),ab(dir.y)/21);
-    float a=xx+dir.x*distance,b=yy+dir.y*distance;
-    tri(a+6*dir.x,b+6*dir.y,a-4*dir.x+6*dir.y,b-4*dir.y-6*dir.x,
-        a-4*dir.x-6*dir.y,b-4*dir.y+6*dir.x,INK,.82f,0);
-    tri(a+4*dir.x,b+4*dir.y,a-3*dir.x+4*dir.y,b-3*dir.y-4*dir.x,
-        a-3*dir.x-4*dir.y,b-3*dir.y+4*dir.x,ICE,1,0);
+    if(!visible||len(v(x-px,y-py,0))>19){
+        bearing(px,py,dir.x,dir.y,7,INK);
+        bearing(px,py,dir.x,dir.y,4.8f,ICE);
+    }
+    panel(tx-pad,ty-22,2*pad,44,13,INK,.88f,0);
+    panel(tx-pad,ty-22,2*pad,44,13,ICE,.58f,1);
+    float fact=min(1,(2*pad-21)/(nameWidth+gapWidth+13));
+    float split=tx+(nameWidth-gapWidth)*.5f*fact;
+    clearText();append(items[closest].name);
+    txt(buf,split-6*fact,ty-9,13*fact,WHITE,2,700);
+    line(split,ty-14,split,ty-4,LILAC,.46f,1);
+    clearText();
+    if(gap>extent*.002f){append("あと ");measure(gap);}
+    else append("吸収圏内");
+    txt(buf,split+6*fact,ty-9,11.5f*fact,GOLD,0,700);
+    directionText(rel,extent,distance);
+    fitLabel(tx,ty+9,pad*2-16,12,assisting?GOLD:ICE,1);
 }
 static void button(float x,float y,const char *s,int lit){
     panel(x-109,y-21,218,42,21,lit?ICE:0x252d4d,1,0);
@@ -311,8 +430,9 @@ static void modal(void){
         center(buf,x,y+7,14,WHITE);
         button(x,y+65,"もう一度あそぶ",1);
     }else{
-        center("小さな物から吸い込んで太陽をめざそう",x,y-29,13,GOLD);
-        center("左下の金色の点が今吸える物だよ",x,y-5,13,WHITE);
+        center("金色の点は、今吸い込めるもの",x,y-35,13,GOLD);
+        center("水色の矢印に沿って動こう",x,y-14,13,ICE);
+        center("高さは上昇・下降で調整できるよ",x,y+5,12,WHITE);
         button(x,y+37,"つづける",1);
         button(x,y+91,"はじめから",0);
     }

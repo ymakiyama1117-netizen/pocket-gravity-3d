@@ -25,21 +25,20 @@ static V player,vel,focus;
 static float W,H,scale,focal;
 static int touch;
 static float worldMetres(void){return stage==0?.01f:stage==1?1:1000;}
+static V aim;
+static int assisting;
+static float phase,tiltNow;
 static float pull(void){
-    return stage==0?1.33f*diam+.98f:stage==3?1.21f*diam:1.12f*diam;
+    return stage==0?.91f*diam+1.19f:stage==1?.86f*diam+.12f:stage==2?.82f*diam:stage==3?.67f*diam:.62f*diam;
 }
 static float cameraGoal(void){
-    if(stage==0)return 16+5.85f*diam+6/(diam+.4f);
-    if(stage==1)return 5.4f+6.75f*diam;
-    if(stage==2)return 4.9f*diam+.36f;
-    if(stage==3)return 12900+3.55f*diam;
+    if(!stage)return 16+5.85f*diam+6/(diam+.4f);
+    if(stage==1)return 5.4f+6.9f*diam-(home?6.1f*(1-ease(houseClock/4)):0);
+    if(stage==2)return 6.9f*diam+.0054f;
+    if(stage==3)return 17700+2.6f*diam;
     return 7.2f*diam;
 }
-static int canTake(Item *o){
-    if(o->gate>diam||!o->pieces||o->broken)return 0;
-    if(o->land)return !items[earth].broken;
-    return 1;
-}
+static int canTake(Item *o){return live((int)(o-items))&&diam>=o->gate;}
 static V randomBall(void){
     V p;
     do{p=v(noise(),noise(),noise());}while(dot(p,p)>1);
@@ -57,6 +56,7 @@ static V sample(Part *p,int j,int count,uint *color){
         if(kind>0){
             local=unit(local);
             *color=(kind==1 && (sunk&earthId(local)))?oceanColor(local):planetColor(local,kind);
+            if(kind==1)local=fromMap(local);
         }
         return add(p->p,v(local.x*h.x,local.y*h.y,local.z*h.z));
     }
@@ -105,9 +105,43 @@ static void shatter(int id){
             int tries=0;
             do{d=unit(randomBall());}while(earthId(d)!=o->land&&++tries<800);
             if(tries>=800)d=earthCenter(o->land);
-            piece(o,mul(d,6374),planetColor(d,1),165);
+            piece(o,add(globeCenter,mul(fromMap(d),6374)),planetColor(d,1),165);
         }
         return;
+    }
+    /* Distribute the surface fragments by triangle area. Solids like
+       houses on an island or a tree's trunk receive their own share. */
+    int scenery=0;
+    if(stage==2&&id==shore){
+        /* The surviving pavements, gardens and roads leave the ground
+           with the island. Never sample a previously destroyed car. */
+        for(int i=street;i<shore;i++)if(!items[i].broken){
+            Item *town=&items[i];
+            int count=i==street?320:12;
+            for(int j=0;j<count;j++){
+                int k=town->start+(town->end-town->start)*j/count;
+                uint color;
+                V pos=sample(&parts[k],0,1,&color);
+                piece(o,pos,color,.0042f);scenery++;
+            }
+        }
+    }
+    int solids=o->pieces-scenery;
+    if(firstFace[id]!=endFace[id]){
+        solids=o->start==o->end?0:(int)(.22f*o->pieces);
+        float areaSum=0;
+        for(int j=firstFace[id];j<endFace[id];j++)areaSum+=facets[j].area;
+        int j=firstFace[id];
+        float cursor=facets[j].area;
+        for(int k=0;k<o->pieces-solids-scenery;k++){
+            float x=(k+rand01())*areaSum/(o->pieces-solids-scenery);
+            while(cursor<x&&j+1<endFace[id])cursor+=facets[++j].area;
+            Facet f=facets[j];
+            float u=rand01(),b=rand01();
+            if(u+b>1){u=1-u;b=1-b;}
+            piece(o,add(mul(f.a,1-u-b),add(mul(f.b,u),mul(f.c,b))),f.color&0xffffff,
+                __builtin_sqrtf(areaSum/o->pieces)*(.61f+.38f*rand01()));
+        }
     }
     float sum=0;
     for(int j=o->start;j<o->end;j++)sum+=__builtin_sqrtf(parts[j].weight);
@@ -115,7 +149,7 @@ static void shatter(int id){
     for(int j=o->start;j<o->end;j++){
         Part *p=&parts[j];
         share+=__builtin_sqrtf(p->weight);
-        int count=(j+1==o->end?o->pieces:(int)(share*o->pieces/sum+.5f))-emitted;
+        int count=(j+1==o->end?solids:(int)(share*solids/sum+.5f))-emitted;
         if(count<=0)continue;
         float edge=root3(p->weight/count)*.93f;
         for(int m=0;m<count;m++){
@@ -171,18 +205,20 @@ static V controls(void);
 static void release(void);
 static void geometry(void);
 static void enter(int s){
+    if(!s){
+        player=focus=v(0,1,0);vel=v(0,0,0);tiltNow=.63f;
+    }else if(s<=2){
+        float k=s==1?.01f:.001f;
+        V t=s==1?lot:v(0,0,0);
+        player=add(mul(player,k),t);focus=add(mul(focus,k),t);
+        vel=mul(vel,k);cam*=k;diam*=k;area=(double)diam*diam;
+    }
     makeStage(s);geometry();
-    n=0;active=closest=nextBig=-1;
-    advance=0;zoom=0;arrival=s?1:0;
+    n=assisting=advance=0;active=closest=nextBig=-1;
+    zoom=phase=0;arrival=s==2?4.8f:s==3?3.75f:0;
     previousGate=diam;
-    if(!s)player=v(0,1,0);
-    else if(s==1)player=v(0,1.8f,0);
-    else if(s==2)player=v(0,.10f,0);
-    else if(s==3)player=v(0,4100,8530);
-    else player=v(0,0,0);
-    focus=player;vel=v(0,0,0);
-    cam=cameraGoal()*(s?.85f:1);
-    notice=s?2.2f:0;
+    if(!s)cam=cameraGoal();
+    notice=s?1.85f:0;
     if(s)sfx(2);
 }
 void restart(void){
@@ -190,60 +226,98 @@ void restart(void){
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
     area=diam=1;
     seed=19761;release();sfx(4);enter(0);
-    closest=0;
+    closest=0;aim=nearest(&items[0],player);
 }
 static void bounds(void){
     float x,z,lo,hi;
     if(stage==0){x=238;z=202;lo=-71;hi=146;}
-    else if(stage==1){x=70;z=76;lo=.12f;hi=90;}
-    else if(stage==2){x=z=diam*9+1;lo=.002f;hi=diam*3+.35f;}
-    else if(stage==3){x=z=12700;lo=-x;hi=x;}
-    else{x=z=diam*7+70000;lo=-x;hi=x;}
+    else if(stage==1){
+        if(home){
+            player.x=clamp(player.x,-2.38f,2.38f);
+            player.y=clamp(player.y,.26f,2.68f);
+            player.z=clamp(player.z,-10.57f,-7.09f);return;
+        }
+        x=198;z=169;lo=.15f;hi=diam*2+5;
+    }else if(stage==2){x=z=diam*9+1;lo=-.001f;hi=diam*3+.35f;}
+    else if(stage==3){
+        V d=sub(player,globeCenter);
+        float size=len(d);
+        if(size<6371||size>14400)player=add(globeCenter,mul(unit(d),clamp(size,6371,14400)));
+        return;
+    }else{x=z=diam*7+70000;lo=-x;hi=x;}
     player.x=clamp(player.x,-x,x);player.y=clamp(player.y,lo,hi);
     player.z=clamp(player.z,-z,stage==0?146:z);
+}
+/* Only assist a deliberate horizontal approach, never an idle stick or
+   a vertical command. Screen overlap alone cannot trigger a fracture. */
+static V approach(V wish){
+    assisting=0;
+    if(closest<0||!canTake(&items[closest])||wish.y!=0||len(wish)<.05f)return wish;
+    V d=sub(aim,player),flat=v(d.x,0,d.z);
+    float h=len(flat),dist=len(d),r=pull();
+    if(dist>r*(stage>=3?4.1f:2.65f)||ab(d.y)<r*.22f)return wish;
+    float toward=dot(unit(flat),unit(wish));
+    if(toward<.45f&&h>r*.19f)return wish;
+    float a=sat(ab(d.y)/max(dist,.0001f)*1.18f);
+    float mag=min(1,len(wish));
+    if(h<.62f*r)wish=mul(wish,max(.10f,h/(.62f*r)));
+    wish.y=(d.y>0?1:-1)*a*mag;
+    assisting=1;return wish;
+}
+static int swept(V start,V end,Item *o){
+    V step=sub(end,start);
+    float k=sat(dot(sub(o->pos,start),step)/max(dot(step,step),1e-12f));
+    return len(sub(o->pos,add(start,mul(step,k))))<=o->radius+pull();
 }
 static void step(float dt){
     if(paused)return;
     clock_s+=dt;spinTime+=dt*(1+.65f*pulse+(n?.24f:0));
-    float target=cameraGoal();
-    if(won){cam+=(target-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
-    arrival=max(0,arrival-dt*.89f);
+    if(won){cam+=(cameraGoal()-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
+    phase+=dt;
+    arrival=max(0,arrival-dt);
     chime-=dt;notice-=dt;warning-=dt;
     pulse=max(0,pulse-3.5f*dt);burst=max(0,burst-2*dt);
     V wish=controls();
-    if(len(wish)>.02f)started=1;
-    if(started)play_s+=dt;
-    if(advance){
-        zoom+=dt*.88f;
-        if(zoom>=1){
-            float stepScale=stage==0?.01f:stage==1?.001f:1;
-            diam*=stepScale;area=(double)diam*diam;
-            enter(stage+1);return;
-        }
-        cam=target*(1+.86f*ease(zoom));return;
+    if(len(wish)>.02f){
+        started=1;
+        if(stage==2&&phase>.55f)arrival=0;
     }
-    float speed=stage==0?6.8f+1.93f*diam:stage==1?3+diam*1.97f:stage==2?diam*2.75f+.1f:stage==3?diam*1.7f:diam*2.4f;
+    if(started)play_s+=dt;
+    float speed=!stage?6.8f+1.93f*diam:home?2:stage==1?3+diam*1.97f:stage==2?diam*2.75f+.1f:stage==3?diam*1.6f:diam*2.4f;
+    wish=approach(wish);
     wish=mul(wish,speed/max(1,len(wish)));
     vel=add(vel,mul(sub(wish,vel),min(1,dt*13)));
+    V oldPos=player;
     player=add(player,mul(vel,dt));bounds();
+    if(home){
+        houseClock+=dt;
+        for(int i=0;i<street;i++){
+            if(!items[i].broken&&houseClock>=(i<interior?.08f:falls[i]))shatter(i);
+        }
+        if(houseClock>7.05f&&!n){home=0;notice=1.8f;sfx(2);}
+    }
     float best=1e22f,g=1e22f;
     closest=nextBig=-1;
-    int autoPull=arrival<.57f;
     for(int i=0;i<total;i++){
+        if(!live(i))continue;
         Item *o=&items[i];
-        if(o->broken||!o->pieces||(o->land&&items[earth].broken))continue;
         float dc=len(sub(o->pos,player));
         if(o->gate>diam){
             if(g>o->gate){g=o->gate;nextBig=i;}
-            if(dc<.8f*diam+o->radius*.5f)warning=.3f;
+            if(dc<.8f*diam+o->radius*.5f&&!o->land)warning=.3f;
             continue;
         }
-        float dist=dc-o->radius;
-        if(dist<=pull()*1.4f)dist=distanceTo(o,player);
-        if(autoPull&&dist<=pull() && n+o->pieces<=MAX_SHARDS){shatter(i);continue;}
-        float score=dist+.14f*dc;
-        if(i==earth)score=-1;
-        if(score<best){best=score;closest=i;}
+        if(!o->land&&dc-o->radius>best&&dc-o->radius>pull()+len(sub(player,oldPos)))continue;
+        V point=nearest(o,player);
+        float dist=len(sub(point,player));
+        if((!arrival||stage==3)&&(dist<=pull()||((i==earth||stage==4)&&swept(oldPos,player,o)))&&n+o->pieces<=MAX_SHARDS){
+            shatter(i);
+            if(stage==2&&i==shore)for(int j=street;j<shore;j++)items[j].broken=1;
+            if(i==earth){closest=-1;break;}
+            continue;
+        }
+        float score=i==earth?-1:dist;
+        if(score<best){best=score;closest=i;aim=point;}
     }
     float old=diam;
     stream(dt);
@@ -252,14 +326,16 @@ static void step(float dt){
         if(stage<2)notice=1.15f;
         sfx(2);
     }
-    if(!n&&arrival<=0){
-        if(stage<2?(diam>=(stage==0?117.f:63.f)):items[hub].broken){
-            if(stage==4){won=1;finish_s=play_s;sfx(3);}
-            else advance=1;
-        }
+    if(!n&&!arrival&&!home&&(stage<2?diam>=(stage==0?HOUSE_GATE:COAST_GATE):items[hub].broken)){
+        if(stage==4){won=1;finish_s=play_s;sfx(3);}
+        else {enter(stage+1);return;}
     }
-    cam+=(cameraGoal()-cam)*dt*3.15f;
-    focus=add(focus,mul(sub(player,focus),dt*7.5f));
+    float rate=stage==3?.83f:stage==2?1.58f:3.15f;
+    cam+=(cameraGoal()-cam)*dt*rate;
+    tiltNow+=((stage==4?.48f:stage==3?.83f:stage==2?.76f:stage==1?.63f+.13f*ease((diam-7)/35):.63f)-tiltNow)*dt*1.6f;
+    V target=player;
+    if(stage==3&&!items[earth].broken)target=add(player,mul(sub(globeCenter,player),.68f*ease(phase/3.4f)));
+    focus=add(focus,mul(sub(target,focus),dt*7.5f));
 }
 #include "render.h"
 #include "ui.h"

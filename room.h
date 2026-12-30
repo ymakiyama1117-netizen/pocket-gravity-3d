@@ -291,8 +291,10 @@ static void roomSofa(void){
 }
 
 static void roomInterior(void){
-    item("床",0,-74,0,0,0,0);
-    box(0,0,-32.5f,510,4,375,0xcf9765|WOOD);
+    for(int j=0;j<6;j++){
+        item("床板",0,-74,123.75f-62.5f*j,0,0,0);
+        box(0,0,0,510,4,62.48f,0xcf9765|WOOD);
+    }
     /* Woven rug with a double border. */
     item("ラグ",-5,-71,-93,0,0,0);
     roundbox(0,0,0,222,1.8f,145,.87f,0xf2d4a1);
@@ -304,13 +306,14 @@ static void roomInterior(void){
         for(int i=-12;i<=12;i++)
             box(113*s,.3f,5.4f*i,5.9f,.71f,1.74f,0xf8e5c4);
     }
-    item("壁",0,0,0,0,0,0);
-    box(0,45.5f,-222,518,235,4,0xc2dcd5);
-    box(0,-67,-218,510,10,4,0xfff4db);
-    for(int s=-1;s<=1;s+=2){
-        box(257*s,45.5f,-32.5f,4,235,375,0xe5eddd);
-        box(253*s,-67,-32.5f,4,10,375,0xfff4db);
+    for(int j=0;j<3;j++)for(int s=-1;s<=1;s+=2){
+        item("壁",257*s,45.5f,92.5f-j*125,0,0,0);
+        box(0,0,0,4,235,125,0xe5eddd);
+        box(-4*s,-112.5f,0,4,10,125,0xfff4db);
     }
+    item("奥の壁",0,45.5f,-222,0,0,0);
+    box(0,0,0,518,235,4,0xc2dcd5);
+    box(0,-112.5f,4,510,10,4,0xfff4db);
 
     item("窓",-149,67,-216,0,0,0);
     const uint cream=0xfff6df;
