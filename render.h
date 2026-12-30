@@ -1,163 +1,251 @@
 #include "space.h"
-/* GPU draws only the three camera-facing sides of each cube. Vertex
-   colour includes directional light, ambient fill and a low rim light. */
 static const char screen_vs[]="attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
-static const char block_vs[]=
-"attribute vec3 a; attribute vec4 b; attribute vec2 d;"
-"uniform vec3 proj;varying lowp vec4 tint;varying mediump vec2 uv;"
+static const char material_vs[]=
+"attribute vec3 a;attribute vec4 b;attribute vec2 d;attribute vec3 norm;"
+"uniform vec3 proj,base;uniform vec2 tilt;"
+"varying lowp vec4 tint;varying mediump vec2 uv;varying mediump vec3 N,coord,ray;"
 "void main(){"
-" float z=proj.z-dot(a.yz,vec2(.5,.8660254));"
-" gl_Position=vec4(a.x*proj.x,dot(a.yz,vec2(.8660254,-.5))*proj.y,z-.12,z);"
-" tint=b;uv=d;}";
-static const char block_fs[]=
-"precision mediump float; varying lowp vec4 tint;varying mediump vec2 uv;"
+" vec3 rel=(a-base)/proj.z;"
+" float z=1.-dot(tilt,rel.yz);"
+" gl_Position=vec4(rel.x*proj.x,dot(rel.yz,vec2(tilt.y,-tilt.x))*proj.y,z-.016,z);"
+" tint=b;uv=d;N=norm;coord=b.a<.007?a:rel;"
+" ray=vec3(0.,tilt)-rel;}";
+static const char material_fs[]=
+"varying lowp vec4 tint;varying mediump vec2 uv;varying mediump vec3 N,coord,ray;"
+"uniform vec2 tilt;uniform float t;"
 "void main(){"
-" vec2 d=abs(uv-.5);float edge=smoothstep(.39,.5,max(d.x,d.y));"
-" float rim=(uv.y-uv.x)*edge;"
-" gl_FragColor=vec4(tint.rgb*(1.03-.14*edge)+max(rim,0.)*.20,tint.a);}";
-typedef struct {float x,y,z;uint color,uv;} Vertex;
+" float mat=floor(tint.a*255.+.5);"
+" vec3 n=normalize(N),view=normalize(ray);"
+" vec3 light=normalize(vec3(-.45,.80,.39));"
+" float lam=max(0.,dot(n,light));"
+" float shine=pow(max(0.,dot(n,normalize(light+view))),26.);"
+" vec3 c=tint.rgb;float alpha=1.;"
+" if(mat>8.){"
+"   c=planet(n,mat-8.);"
+"   float rim=pow(1.-clamp(dot(n,view),0.,1.),2.7);"
+"   if(mat<12.5)c=c*(.35+.8*lam)+vec3(.24,.55,.95)*rim*.65;"
+"   else c=c*1.1+rim*.26;"
+" }else if(mat==4.){"
+"   vec2 h=abs(uv*2.-1.);"
+"   float r=length(vec2(max(h.x-tint.r,0.)/(1.-tint.r),h.y));"
+"   alpha=.34*(1.-smoothstep(.16,1.,r));c=vec3(.11,.038,.025);"
+"   if(alpha<.01)discard;"
+" }else if(mat==6.){c=tint.rgb;alpha=.48;}"
+" else {"
+"   if(mat==1.){"
+"    vec2 w=coord.xz;float x=w.x*.29,z=w.y*5.;"
+"    float k=z+.75*sin(x+sin(z*.19))+sin(.7*x+.4*z)+.032*w.x;"
+"    float grain=.030*sin(k)+.012*sin(3.2*k)+.017*sin(k*.35);"
+"    c+=grain*vec3(1.,.9,.64);"
+"   }"
+"   if(mat==2.){float r=sin(coord.x*146.+sin(coord.z*334.)+t);c+=.021*r;}"
+"   if(mat==3.)c+=.03*sin(156.*coord.x)*sin(129.*coord.z);"
+"   c*=vec3(.64,.67,.76)+.44*lam+.095*n.y-.055*n.x;"
+"   c+=shine*(mat==1.?.027:.096)+vec3(.022,.012,0.);"
+"   if(mat==5.)c*=1.-.18*smoothstep(.34,.5,max(abs(uv.x-.5),abs(uv.y-.5)));"
+" }"
+" gl_FragColor=vec4(c,alpha);}";
+typedef struct {V pos;uint color;V n;uint uv;} Vertex;
 #define BATCH 24576
-static Vertex verts[BATCH];
-static int count;
-extern void gpu(const char *screen,const char *sky,const char *hole,const char *vs,const char *fs);
-extern void begin(float t,float fx,float x,float y,float radius,float dist,float px,float py,float pz,float heat);
-extern void draw(Vertex *data,int number,int lines);
+static Vertex buf3[BATCH];
+static int nv,all,mode;
+static float ss,cc;
+extern void gpu(const char*,const char*,const char*,const char*,const char*,const char*,unsigned char*);
+extern void begin(float t,float fx,float x,float y,float radius,float dist,float px,float py,float pz,float heat,float tilt,int stage,int sunk,float fade,float time);
+extern void mesh(Vertex*,int count,int mode,int offset);
+extern void display(int start,int count);
 extern void horizon(void);
-static float lightMap[sizeof(cells)/sizeof(cells[0])];
-/* A small local occlusion bake shared by all instances of each toy.
-   Test for overhangs on the lit side, and for recessed corners. */
-static void lighting(void){
-    for(int k=0;k<6;k++){
-        for(int i=offsets[k];i<offsets[k+1];i++){
-            Cell p=cells[i];
-            int near=0;
-            float shadow=0;
-            for(int j=offsets[k];j<offsets[k+1];j++){
-                if(i==j)continue;
-                Cell q=cells[j];
-                V d=mul(v(q.x-p.x,q.y-p.y,q.z-p.z),.5f);
-                if(dot(d,d)<2.5f)near++;
-                float t=dot(d,v(-.44f,.83f,.34f));
-                if(t>1.05f)shadow=max(shadow,sat(1.15f-(dot(d,d)-t*t))/(1+.2f*t));
-            }
-            lightMap[i]=1.075f-.012f*near-.28f*shadow;
-        }
-    }
-}
-void init(void){
-    gpu(screen_vs,sky_fs,hole_fs,block_vs,block_fs);
-    lighting();
-    restart();
-}
-/* Project the same +Y up coordinates for the HUD and the 3D pass. */
 static V project(V pos){
     V a=sub(pos,focus);
-    float d=cam-.5f*a.y-.8660254f*a.z;
-    float f=focal/max(.1f,d);
-    return v(.5f*W+a.x*f,.5f*H-(.8660254f*a.y-.5f*a.z)*f,d>.1f?f:-1);
+    float d=cam-ss*a.y-cc*a.z;
+    float f=focal/max(cam*.005f,d);
+    return v(.5f*W+a.x*f,.5f*H-(cc*a.y-ss*a.z)*f,d>cam*.01f?f:-1);
 }
-static uint rgba8(float r,float g,float b,float a){
-    return (uint)min(255,r)|((uint)min(255,g)<<8)|((uint)min(255,b)<<16)|((uint)(a*255)<<24);
+static void flush3(void){
+    if(nv){mesh(buf3,nv,mode,all);all+=nv;nv=0;}
 }
-static void emit(V a,uint c,uint t){
-    verts[count++]=(Vertex){a.x,a.y,a.z,c,t};
+static uint packed(uint c){return (c&0xff00ff00)|((c&255)<<16)|((c>>16)&255);}
+static void put(V p,V normal,uint c,uint uv){
+    buf3[nv++]=(Vertex){p,packed(c),normal,uv};
 }
-static void segment(V a,V b,uint color){
-    emit(sub(a,focus),color,0x8080);emit(sub(b,focus),color,0x8080);
+static void quad(V a,V b,V c,V d,V i,V j,V k,V l,uint col){
+    if(nv+6>BATCH)flush3();
+    put(a,i,col,0);put(b,j,col,255);put(c,k,col,65535);
+    put(a,i,col,0);put(c,k,col,65535);put(d,l,col,65280);
 }
-static void flush(int lines){if(count){draw(verts,count,lines);count=0;}}
-static void face(V center,V normal,V u,V w,V eyeV,uint color,float alpha,float ao){
-    if(dot(eyeV,normal)<0)normal=mul(normal,-1);
-    V o=add(center,normal);
-    V l=unit(normal);
-    float diffuse=max(0,dot(l,v(-.44f,.83f,.34f)));
-    float f=ao*(.65f+.43f*diffuse+.13f*l.z+.10f*l.y);
-    float shine=23*diffuse*diffuse;
-    uint c=rgba8(((color>>16)&255)*f+shine+4,
-                 ((color>>8)&255)*f+shine+3,
-                 (color&255)*f+shine+14-9*l.y,alpha);
-    V A=sub(sub(o,u),w),B=add(sub(o,w),u),C=add(add(o,u),w),D=add(sub(o,u),w);
-    emit(A,c,0);emit(B,c,255);emit(C,c,65535);
-    emit(A,c,0);emit(C,c,65535);emit(D,c,65280);
+static void flat(V a,V b,V c,V d,V nrm,uint col){quad(a,b,c,d,nrm,nrm,nrm,nrm,col);}
+static V had(V a,V b){return v(a.x*b.x,a.y*b.y,a.z*b.z);}
+static V basis(int axis){return v(axis==0,axis==1,axis==2);}
+static V perp(V a){return unit(cross(a,ab(a.y)<.9f?v(0,1,0):v(1,0,0)));}
+static void loaf(Part *p){
+    V h=p->half;
+    float r=p->a;
+    int count=r?3:1;
+    for(int a=0;a<3;a++)for(int sign=-1;sign<=1;sign+=2){
+        V normal=mul(basis(a),sign),u=basis((a+1)%3),w=basis((a+2)%3);
+        float x=dot(h,u),y=dot(h,w);
+        float xx[]={-x,r?(-x+r):x,x-r,x},yy[]={-y,r?(-y+r):y,y-r,y};
+        V corner[4][4],no[4][4];
+        for(int i=0;i<=count;i++)for(int j=0;j<=count;j++){
+            V q=add(had(h,normal),add(mul(u,xx[i]),mul(w,yy[j])));
+            V dir=normal;
+            if(r>0){
+                V inner=v(h.x-r,h.y-r,h.z-r);
+                V core=v(clamp(q.x,-inner.x,inner.x),clamp(q.y,-inner.y,inner.y),clamp(q.z,-inner.z,inner.z));
+                dir=unit(sub(q,core));
+                q=add(core,mul(dir,r));
+            }
+            corner[i][j]=add(q,p->p);no[i][j]=dir;
+        }
+        for(int i=0;i<count;i++)for(int j=0;j<count;j++)
+            quad(corner[i][j],corner[i+1][j],corner[i+1][j+1],corner[i][j+1],
+                 no[i][j],no[i+1][j],no[i+1][j+1],no[i][j+1],p->color);
+    }
 }
-static void cube(V world,float size,float angle,float pitch,uint color,float alpha,float shade){
-    V center=sub(world,focus);
-    V eyeV=sub(v(0,.5f*cam,.8660254f*cam),center);
-    float f=size*.5f;
-    V x=v(cs(angle)*f,0,-sn(angle)*f);
-    V z=v(sn(angle)*f,0,cs(angle)*f);
-    V y=add(v(0,cs(pitch)*f,0),mul(z,sn(pitch)));
-    z=add(v(0,-sn(pitch)*f,0),mul(z,cs(pitch)));
-    if(count+18>BATCH)flush(0);
-    face(center,x,z,y,eyeV,color,alpha,shade);
-    face(center,y,x,z,eyeV,color,alpha,shade);
-    face(center,z,x,y,eyeV,color,alpha,shade);
+static void revolve(Part *p){
+    int planet=(p->color>>24)>8;
+    int count=planet?56:stage==1?12:20,rows=count/2;
+    V prev[57],normals[57],h=p->half;
+    for(int i=0;i<=rows;i++){
+        float a=PI*(i/(float)rows-.5f);
+        V last={0},ln={0},old={0},on={0};
+        for(int j=0;j<=count;j++){
+            float t=TAU*j/count;
+            V q=v(cs(a)*sn(t),sn(a),cs(a)*cs(t));
+            V pos=add(p->p,had(q,h)),normal=unit(v(q.x/h.x,q.y/h.y,q.z/h.z));
+            if(i&&j)quad(old,prev[j],pos,last,on,normals[j],normal,ln,p->color);
+            if(i){old=prev[j];on=normals[j];}
+            prev[j]=last=pos;normals[j]=ln=normal;
+        }
+    }
 }
-static void tracks(void){
+static void barrel(Part *p){
+    V d=sub(p->q,p->p),axis=unit(d),u=perp(axis),w=cross(axis,u);
+    float slope=(p->a-p->b)/max(.00001f,len(d));
+    int steps=stage==0?24:12;
+    V a={0},b={0},n={0};
+    for(int i=0;i<=steps;i++){
+        float t=TAU*i/steps;
+        V radial=add(mul(u,sn(t)),mul(w,cs(t)));
+        V l=add(p->p,mul(radial,p->a)),r=add(p->q,mul(radial,p->b)),q=unit(add(radial,mul(axis,slope)));
+        if(i){
+            quad(a,b,r,l,n,n,q,q,p->color);
+            if(nv+6>BATCH)flush3();
+            V neg=mul(axis,-1);
+            put(a,neg,p->color,0);put(l,neg,p->color,0);put(p->p,neg,p->color,0);
+            put(b,axis,p->color,0);put(r,axis,p->color,0);put(p->q,axis,p->color,0);
+        }
+        a=l;b=r;n=q;
+    }
+}
+static void gable(Part *p){
+    V h=p->half,q=p->p;
+    V a=add(q,v(-h.x,-h.y,-h.z)),b=add(q,v(h.x,-h.y,-h.z)),c=add(q,v(0,h.y,-h.z)),d=v(0,0,2*h.z);
+    V A=add(a,d),B=add(b,d),C=add(c,d);
+    flat(a,b,c,c,v(0,0,-1),p->color);flat(A,B,C,C,v(0,0,1),p->color);
+    flat(a,c,C,A,unit(v(-2*h.y,h.x,0)),p->color);
+    flat(b,c,C,B,unit(v(2*h.y,h.x,0)),p->color);
+    flat(a,b,B,A,v(0,-1,0),p->color);
+}
+static int shadowStart[MAX_ITEMS],shadowVerts[MAX_ITEMS];
+static void footprint(Item *o){
+    if(stage>1||!o->pieces)return;
+    if(stage==1&&o->pos.y<=0)return;
+    int table=stage==0&&o-items<7;
+    float y=stage==0?(table?.025f:-71.70f):(o->pos.y>1?.154f:.048f);
+    float x=0,z=0;
+    for(int i=o->start;i<o->end;i++){
+        Part *p=&parts[i];V d=p->p;float rx=p->half.x,rz=p->half.z;
+        if(p->shape==ROD){
+            d=mul(add(p->p,p->q),.5f);
+            rx=ab(d.x-p->p.x)+max(p->a,p->b);
+            rz=ab(d.z-p->p.z)+max(p->a,p->b);
+        }
+        x=max(x,ab(d.x-o->pos.x)+rx);z=max(z,ab(d.z-o->pos.z)+rz);
+    }
+    float lift=max(0,o->pos.y-y);
+    V a=v(o->pos.x+lift*.31f,y,o->pos.z-lift*.17f);
+    V u=v(x*1.32f,0,0),w=v(0,0,z*1.44f);
+    uint tint=0x04400000;
+    if(table&&(o-items==0||o-items==2)){
+        int pencil=o==items;
+        u=pencil?v(8.7f,0,-2.18f):v(6,0,3.04f);
+        w=pencil?v(.25f,0,.99f):v(-.63f,0,1.24f);
+        tint=0x04db0000;
+    }
+    flat(sub(sub(a,u),w),sub(add(a,u),w),add(add(a,u),w),add(sub(a,u),w),v(0,1,0),tint);
+}
+static void geometry(void){
+    all=nv=0;mode=1;mesh(buf3,0,3,0);
+    for(int i=0;i<total;i++){
+        Item *o=&items[i];o->first=all+nv;
+        for(int j=o->start;j<o->end;j++){
+            Part *p=&parts[j];
+            if(p->shape==ROD)barrel(p);
+            else if(p->shape==BALL)revolve(p);
+            else if(p->shape==ROOF)gable(p);
+            else loaf(p);
+        }
+        o->verts=all+nv-o->first;
+        shadowStart[i]=all+nv;
+        footprint(o);shadowVerts[i]=all+nv-shadowStart[i];
+    }
+    flush3();mesh(buf3,0,4,all);
+}
+void init(void){
+    gpu(screen_vs,sky_fs,hole_fs,material_vs,material_fs,planet_glsl,earthMap());
+    restart();
+}
+static void side(V q,V axis,V a,V b,V eye,uint color){
+    if(dot(axis,eye)<0)axis=mul(axis,-1);
+    q=add(q,axis);
+    V lo=sub(q,b),hi=add(q,b);
+    flat(sub(lo,a),add(lo,a),add(hi,a),sub(hi,a),unit(axis),color);
+}
+static void particles(void){
+    mode=0;all=0;
+    V eye=add(focus,mul(v(0,ss,cc),cam));
     for(int i=0;i<n;i++){
         Shard *s=&shards[i];
-        if(s->spin>2.35f&&s->age>s->delay+.23f){
-            uint rgb=s->color;
-            segment(s->trail,s->pos,rgba8((rgb>>16)+52,((rgb>>8)&255)+52,(rgb&255)+52,.53f));
+        float f=.51f*s->edge*(1-.38f*sat((s->age-s->delay)/s->duration));
+        f=max(f,cam*.00165f);
+        float b=s->spin*s->age,a=s->angle+b;
+        V x=v(f*cs(a),0,-f*sn(a)),z=v(f*sn(a),0,f*cs(a));
+        V y=add(v(0,f*cs(b),0),mul(z,sn(b)));
+        z=add(v(0,-f*sn(b),0),mul(z,cs(b)));
+        V d=sub(eye,s->pos);
+        uint c=s->color|0x05000000;
+        side(s->pos,x,y,z,d,c);side(s->pos,y,z,x,d,c);side(s->pos,z,x,y,d,c);
+    }
+    flush3();mode=2;
+    for(int i=0;i<n;i++){
+        Shard *s=&shards[i];
+        if(s->spin>3&&s->age>s->delay+.2f){
+            if(nv+2>BATCH)flush3();
+            put(s->pos,v(0,1,0),s->color|0x06000000,0);
+            put(s->trail,v(0,1,0),s->color|0x06000000,0);
         }
     }
-    /* A dotted equator shows the horizontal plane of motion. */
-    float radius=strength(0);
-    for(int j=0;j<72;j++){
-        float a=TAU*j/72;
-        float b=a+(j%9?.022f:.07f);
-        segment(add(player,mul(v(sn(a),0,cs(a)),radius)),
-                add(player,mul(v(sn(b),0,cs(b)),radius)),j%9?0x6084e8ff:0xc0acfcff);
-    }
-    if(closest>=0&&!n){
-        V dest=toys[closest].pos;
-        V foot=v(dest.x,player.y,dest.z);
-        float h=dest.y-player.y;
-        if(ab(h)>.65f){
-            int ticks=(int)(ab(h)*4)+2;
-            for(int i=0;i<ticks;i++){
-                V a=add(foot,v(0,h*i/ticks,0));
-                segment(a,add(a,v(0,h*.52f/ticks,0)),0xa5f4ffd0);
-            }
-            for(int i=0;i<26;i++){
-                float a=TAU*i/26,b=TAU*(i+1)/26;
-                segment(add(foot,mul(v(sn(a),0,cs(a)),.22f)),
-                        add(foot,mul(v(sn(b),0,cs(b)),.22f)),0xb0ffffa8);
-            }
-        }
-    }
-    flush(1);
+    flush3();
 }
 static void render(void){
-    focal=1.17f*min(W,H);
-    V hole=project(player);
-    begin(clock_s,focal,hole.x,H-hole.y,hole.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse);
-    tracks();
-    for(int i=0;i<COUNT;i++){
-        if(broken[i])continue;
-        int k=toys[i].kind;
-        V place=toys[i].pos,q=project(place);
-        float r=sizes[k]*q.z*.66f;
-        if(q.z<0 || q.x<-r||q.y<-r||q.x>W+r||q.y>H+r)continue;
-        float a=turn(i),edge=sizes[k]/spans[k];
-        float camDist=focal/q.z;
-        float alpha=ease((camDist-sizes[k]*.5f)/(cam*.36f));
-        if(alpha<.03f)continue;
-        for(int j=offsets[k];j<offsets[k+1];j++){
-            Cell c=cells[j];
-            V local=mul(v(c.x,c.y,c.z),edge*.5f);
-            V pos=add(place,yaw(local,a));
-            float light=lightMap[j]+.23f*local.y/sizes[k];
-            cube(pos,edge*1.001f,a,0,palette[c.color],alpha,light);
-        }
+    focal=1.11f*min(W,H);
+    ss=stage==3?.41f:stage==4?.48f:stage==2?.72f:.63f;
+    cc=__builtin_sqrtf(1-ss*ss);
+    V h=project(player);
+    begin(spinTime,focal,h.x,H-h.y,h.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse,ss,stage,sunk,arrival>0?-ease(arrival):ease(zoom),clock_s);
+    for(int i=0;i<total;i++){
+        Item *o=&items[i];
+        if(o->broken||!o->verts)continue;
+        V a=sub(o->pos,focus);
+        float d=cam-ss*a.y-cc*a.z,r=o->radius;
+        if(d+r<0||d-r>cam*7||r*focal/max(.001f,d)<.65f)continue;
+        if(ab(a.x)-r>(d+r)*W*.5f/focal||ab(cc*a.y-ss*a.z)-r>(d+r)*H*.5f/focal)continue;
+        display(o->first,o->verts);
     }
-    for(int i=0;i<n;i++){
-        Shard *s=&shards[i];
-        float t=sat((s->age-s->delay)/s->duration);
-        float angle=s->spin*s->age;
-        float size=s->edge*(1-.41f*t*t);
-        cube(s->pos,size,s->angle+angle,.8f*angle,s->color,1,1+.26f*t);
+    /* Translucent contact shadows require a complete opaque depth buffer. */
+    if(stage<2)for(int i=0;i<total;i++){
+        if(shadowVerts[i]&&!items[i].broken)display(shadowStart[i],-shadowVerts[i]);
     }
-    flush(0);
-    horizon();
+    particles();horizon();
 }

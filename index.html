@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#090e28">
-<title>Pocket Gravity | ちいさなブラックホール</title>
+<title>Pocket Gravity | 鉛筆から太陽まで</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;touch-action:none}
@@ -14,7 +14,7 @@ p{text-align:center;position:absolute;top:40%;width:100%;font:16px system-ui}
 </style>
 <main>
 <canvas id="space"></canvas>
-<canvas id="hud" aria-label="ブラックホールをドラッグで移動。上昇、下降ボタンで高さを変えて土星を吸い込もう。"></canvas>
+<canvas id="hud" aria-label="ドラッグで移動し、上昇・下降で高さを調整。机の鉛筆から始めて太陽を吸い込もう。"></canvas>
 <p>POCKET GRAVITY…</p>
 </main>
 <script>
@@ -24,26 +24,29 @@ const screen=document.querySelector('#space'),pad=document.querySelector('#hud')
 const g=screen.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false}),ctx=pad.getContext('2d')
 if(!g)throw Error('WebGL')
 const dec=new TextDecoder(),quad=g.createBuffer(),mesh=g.createBuffer()
-let sky,hole,blocks,app,mem,w,h,dpr,ux,uy,r,ac,next=0
+let sky,hole,blocks,app,mem,w,h,dpr,ux,uy,r,ac,next=0,fade,scene,chunk=[],dynamic
+const fixed=g.createBuffer(),prev=document.createElement('canvas')
 function str(p){return dec.decode(mem.subarray(p,mem.indexOf(0,p)))}
-function program(v,f){
+function program(v,f,lib){
  const id=g.createProgram()
  for(const [type,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){
-  const s=g.createShader(type);g.shaderSource(s,str(src));g.compileShader(s)
+  const s=g.createShader(type)
+  const pre=lib&&type===g.FRAGMENT_SHADER?'precision highp float;'+str(lib):''
+  g.shaderSource(s,pre+str(src));g.compileShader(s)
   if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s))
   g.attachShader(id,s)
  }
- ;['a','b','d'].forEach((key,i)=>g.bindAttribLocation(id,i,key))
+ ;['a','b','d','norm'].forEach((key,i)=>g.bindAttribLocation(id,i,key))
  g.linkProgram(id)
  if(!g.getProgramParameter(id,g.LINK_STATUS))throw Error(g.getProgramInfoLog(id))
  const obj={id}
- for(const key of ['u','p','eye','proj'])obj[key]=g.getUniformLocation(id,key)
+ for(const key of ['u','p','eye','proj','tilt','base','t','land','sunk','world'])obj[key]=g.getUniformLocation(id,key)
  return obj
 }
 function plane(pr){
  g.useProgram(pr.id);g.disable(g.DEPTH_TEST)
  g.bindBuffer(g.ARRAY_BUFFER,quad)
- g.disableVertexAttribArray(1);g.disableVertexAttribArray(2)
+ g.disableVertexAttribArray(1);g.disableVertexAttribArray(2);g.disableVertexAttribArray(3)
  g.vertexAttribPointer(0,2,g.FLOAT,false,0,0)
  g.drawArrays(g.TRIANGLE_STRIP,0,4)
 }
@@ -53,15 +56,30 @@ function ink(c,a,b){
  if(b){ctx.lineWidth=b;ctx.strokeStyle=css(c);ctx.stroke()}
  else{ctx.fillStyle=css(c);ctx.fill()}
 }
+function bind(buffer){
+ g.bindBuffer(g.ARRAY_BUFFER,buffer)
+ for(let i=0;i<4;i++)g.enableVertexAttribArray(i)
+ g.vertexAttribPointer(0,3,g.FLOAT,false,32,0)
+ g.vertexAttribPointer(1,4,g.UNSIGNED_BYTE,true,32,12)
+ g.vertexAttribPointer(2,2,g.UNSIGNED_BYTE,true,32,28)
+ g.vertexAttribPointer(3,3,g.FLOAT,false,32,16)
+}
 const env={
- gpu(v,s,b,m,f){
-  sky=program(v,s);hole=program(v,b);blocks=program(m,f)
+ gpu(v,s,b,m,f,lib,tex){
+  sky=program(v,s);hole=program(v,b);blocks=program(m,f,lib)
+  const a=g.createTexture()
+  g.bindTexture(g.TEXTURE_2D,a)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR)
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)
+  g.texImage2D(g.TEXTURE_2D,0,g.RGBA,512,256,0,g.RGBA,g.UNSIGNED_BYTE,mem.subarray(tex,tex+512*256*4))
   g.enableVertexAttribArray(0);g.bindBuffer(g.ARRAY_BUFFER,quad)
   g.bufferData(g.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),g.STATIC_DRAW)
   g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA)
  },
- begin(t,focus,x,y,radius,dist,px,py,pz,heat){
+ begin(t,focus,x,y,radius,dist,px,py,pz,heat,tilt,stage,mask,crossfade,time){
   ctx.clearRect(0,0,w,h)
+  dynamic=false;fade=crossfade;scene=stage
   g.viewport(0,0,screen.width,screen.height)
   g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.BLEND)
   ux=x*dpr;uy=y*dpr;r=radius*dpr
@@ -70,25 +88,48 @@ const env={
    g.uniform4f(s.u,screen.width,screen.height,t,heat)
    g.uniform4f(s.p,ux,uy,r,dist);g.uniform3f(s.eye,px,py,pz)
   }
-  plane(sky)
+  g.uniform1f(sky.world,stage)
+  if(stage>=2)plane(sky)
+  else{
+   const color=[[.83,.87,.89],[.41,.62,.47],[.085,.51,.69]][stage]
+   g.clearColor(...color,1);g.clear(g.COLOR_BUFFER_BIT)
+  }
   g.enable(g.BLEND);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL)
   g.useProgram(blocks.id)
   g.uniform3f(blocks.proj,2*focus/w,2*focus/h,dist)
-  g.bindBuffer(g.ARRAY_BUFFER,mesh)
-  g.enableVertexAttribArray(1);g.enableVertexAttribArray(2)
-  g.vertexAttribPointer(0,3,g.FLOAT,false,20,0)
-  g.vertexAttribPointer(1,4,g.UNSIGNED_BYTE,true,20,12)
-  g.vertexAttribPointer(2,2,g.UNSIGNED_BYTE,true,20,16)
+  g.uniform3f(blocks.base,px,py,pz);g.uniform2f(blocks.tilt,tilt,Math.sqrt(1-tilt*tilt))
+  g.uniform1f(blocks.t,time);g.uniform1f(blocks.sunk,mask);g.uniform1i(blocks.land,0)
+  bind(fixed)
  },
- draw(p,count,lines){
-  g.depthMask(!lines)
-  g.bufferData(g.ARRAY_BUFFER,mem.subarray(p,p+20*count),g.DYNAMIC_DRAW)
-  g.drawArrays(lines?g.LINES:g.TRIANGLES,0,count)
+ display(start,count){
+  if(count<0)g.depthMask(false)
+  g.drawArrays(g.TRIANGLES,start,Math.abs(count))
+  if(count<0)g.depthMask(true)
+ },
+ mesh(p,count,mode,offset){
+  if(mode===3){chunk=[];return}
+  if(mode===1){chunk.push(mem.slice(p,p+count*32));return}
+  if(mode===4){
+   g.bindBuffer(g.ARRAY_BUFFER,fixed)
+   g.bufferData(g.ARRAY_BUFFER,offset*32,g.STATIC_DRAW)
+   let off=0
+   for(const x of chunk){g.bufferSubData(g.ARRAY_BUFFER,off,x);off+=x.length}
+   chunk=[];return
+  }
+  if(!dynamic){bind(mesh);g.clear(g.DEPTH_BUFFER_BIT);dynamic=true}
+  g.depthMask(mode!==2)
+  g.bufferData(g.ARRAY_BUFFER,mem.subarray(p,p+32*count),g.DYNAMIC_DRAW)
+  g.drawArrays(mode===2?g.LINES:g.TRIANGLES,0,count)
   g.depthMask(true)
  },
  horizon(){
   g.enable(g.SCISSOR_TEST);g.scissor(ux-3.5*r,uy-3.5*r,7*r+2,7*r+2)
   plane(hole);g.disable(g.SCISSOR_TEST)
+  if(fade>.92&&fade<1){
+   prev.width=screen.width;prev.height=screen.height
+   prev.getContext('2d').drawImage(screen,0,0)
+  }
+  if(fade<0&&prev.width){ctx.globalAlpha=-fade;ctx.drawImage(prev,0,0,w,h);ctx.globalAlpha=1}
  },
  label(p,x,y,size,weight,align,c,a){
   ctx.textAlign=['left','center','right'][align];ctx.globalAlpha=a;ctx.fillStyle=css(c)
@@ -109,7 +150,7 @@ const env={
   ink(c,a,b)
  }
 }
-const file=await fetch('game.wasm')
+const file=await fetch('journey.wasm?v=2')
 if(!file.ok)throw Error(file.status)
 app=(await WebAssembly.instantiate(await file.arrayBuffer(),{env})).instance.exports
 mem=new Uint8Array(app.memory.buffer)

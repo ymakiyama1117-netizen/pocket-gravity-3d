@@ -3,9 +3,9 @@ extern void label(const char*,float,float,float,int,int,int,float);
 extern void rect(float,float,float,float,float,int,float,float);
 extern void arc(float,float,float,float,float,int,float,float);
 extern void path(float*,int,int,float,float);
-#define INK 0x0a102b
-#define ICE 0x83f6e2
-#define LILAC 0xc3baff
+#define INK 0x0d2037
+#define ICE 0x88f4db
+#define LILAC 0xc0dded
 #define WHITE 0xfffcff
 #define GOLD 0xffd77c
 static float width,height,mx,my,bx,by,stickX,stickY,dx,dy;
@@ -74,7 +74,7 @@ int key(int code,int pressed,int repeat){
     keys[code]=pressed;
     return code==32||(code>=37&&code<=40)||code==16;
 }
-static void box(float x,float y,float w,float h,float r,uint c,float a,float b){
+static void panel(float x,float y,float w,float h,float r,uint c,float a,float b){
     rect(x*scale,y*scale,w*scale,h*scale,r*scale,c,a,b*scale);
 }
 static void circle(float x,float y,float r,uint c,float a,float b){
@@ -111,40 +111,67 @@ static void disk(float x,float y,float r,int on){
     circle(x,y,r,on?ICE:INK,on?.95f:.76f,0);
     circle(x,y,r,on?WHITE:LILAC,on?.8f:.43f,1.15f);
 }
+static const char *sceneName[]={"リビング","街","海と陸","地球","宇宙"};
+/* World units change as we leave the room and then the city. */
+static void measure(float value){
+    float m=ab(value)*worldMetres();
+    if(m<.00005f&&stage>0){append(stage==1?"0 m":"0 km");return;}
+    if(value<0 && m>.00005f)append("−");
+    const char *unit;
+    if(m<.9995f){m*=100;unit=" cm";}
+    else if(m<999.5f)unit=" m";
+    else if(m<9999500){m*=.001f;unit=" km";}
+    else {m*=.0000001f;unit="万 km";}
+    if(m<9.995f||(unit[0]!=' '&&m<999.995f))decimal(m,2);
+    else if(m<99.95f)decimal(m,1);
+    else digits((int)(m+.5f),1);
+    append(unit);
+}
+static float textWidth(float size){
+    float em=0;
+    for(int i=0;i<at;i++){
+        unsigned char c=buf[i];
+        if(c<128)em+=c==' '?.32f:c=='m'?.92f:.6f;
+        else if(c>=192)em+=1;
+    }
+    return (em+.25f)*size;
+}
 static void top(void){
     float x=width-80,y=34;
     disk(x,y,19,0);disk(x+48,y,19,0);
-    box(x-9,y-3,5,6,1,WHITE,1,0);
+    panel(x-9,y-3,5,6,1,WHITE,1,0);
     tri(x-6,y,x,y-7,x,y+7,WHITE,1,0);
     if(mute){
         line(x+4,y-3,x+10,y+3,GOLD,1,2);
         line(x+4,y+3,x+10,y-3,GOLD,1,2);
     }else for(int j=0;j<2;j++)arc((x-1)*scale,y*scale,(6+j*4)*scale,-.78f,.78f,ICE,1,1.65f*scale);
     if(paused)tri(x+44,27,x+44,41,x+55,34,WHITE,1,0);
-    else for(int j=0;j<2;j++)box(x+43+j*7,27,3.4f,14,1,WHITE,1,0);
-    float left=wide?24:14;
-    float top=wide?21:13;
-    float panel=wide?344:243;
-    box(left,top,panel,64,17,INK,.75f,0);
-    box(left,top,panel,64,17,LILAC,.25f,1);
-    txt("直径",left+14,top+15,11,ICE,0,700);
-    clearText();decimal(diam,2);
-    txt(buf,left+12,top+40,27,WHITE,0,800);
-    txt("cm",left+72,top+44,13,WHITE,0,600);
-    float a=left+108,span=panel-124;
-    line(a-8,top+14,a-8,top+50,LILAC,.26f,1);
-    clearText();
-    append(level==0?"あひる":level==1?"ロケット":"土星");
-    append(won?"クリア！":broken[COUNT-1]?"を吸収中…":level==3?"を吸いこもう！":"  ");
-    if(level!=3){decimal(goals[level+1],1);append(" cm");}
-    txt(buf,a+1,top+23,wide?15:12,GOLD,0,700);
-    float f=level==3?1:sat((diam-goals[level])/(goals[level+1]-goals[level]));
-    box(a,top+41,span,6,3,0x404269,1,0);
-    box(a,top+41,max(6,span*f),6,3,ICE,1,0);
-    if(width>940&&height>480){
-        txt("POCKET  GRAVITY",width/2,34,16,LILAC,1,800);
-        txt("小さな星から土星まで",width/2,57,12,WHITE,1,600);
+    else for(int j=0;j<2;j++)panel(x+43+j*7,27,3.4f,14,1,WHITE,1,0);
+
+    float left=wide?21:12,t=wide?18:12,w=min(wide?326:278,width-left-108);
+    float split=left+w*.45f,r=left+w-14,a=split+14;
+    panel(left,t,w,70,17,INK,.86f,0);
+    panel(left,t,w,70,17,WHITE,.23f,1);
+    line(split,t+12,split,t+58,LILAC,.25f,1);
+    clearText();append("直径   /   ");append(sceneName[stage]);
+    txt(buf,left+13,t+16,11,ICE,0,700);
+    clearText();measure(diam);
+    float maxWidth=split-left-24;
+    float size=min(wide?24:21,maxWidth/max(1,textWidth(1)));
+    txt(buf,left+12,t+44,size,WHITE,0,800);
+
+    int locked=nextBig>=0;
+    float threshold=locked?items[nextBig].gate:stage==0?117.f:stage==1?63.f:0;
+    float f=threshold>previousGate?sat((diam-previousGate)/(threshold-previousGate)):1;
+    const char *goal=locked?items[nextBig].name:stage<2?sceneName[stage+1]:items[hub].name;
+    txt(locked?"次の解禁":stage<2?"次の舞台":stage==4?"最終目標":"目標",a,t+15,11,LILAC,0,600);
+    if(threshold>0){
+        clearText();measure(threshold);
+        txt(buf,r,t+15,min(12,(r-a-48)/textWidth(1)),ICE,2,700);
     }
+    txt(goal,a,t+36,wide?16:14,GOLD,0,700);
+    panel(a,t+52,r-a,5,2.5f,0x4b6278,.97f,0);
+    if(f>0)panel(a,t+52,max(5,(r-a)*f),5,2.5f,ICE,1,0);
 }
 static void nav(void){
     float r=wide?57:52;
@@ -154,13 +181,19 @@ static void nav(void){
         line(mx+14*j,my,mx+r*j,my,LILAC,.21f,1);
         line(mx,my+14*j,mx,my+r*j,LILAC,.21f,1);
     }
-    for(int i=0;i<COUNT;i++)if(!broken[i]){
-        V rel=sub(toys[i].pos,player);
-        float k=(r-6)/max(10,__builtin_sqrtf(rel.x*rel.x+rel.z*rel.z));
-        int can=available(toys[i].kind);
+    float range=max(6*diam,pull()*4);
+    if(stage==3)range=12750;
+    for(int i=0;i<total;i++){
+        Item *o=&items[i];
+        if(!o->pieces||o->broken||(o->land&&items[earth].broken))continue;
+        V rel=sub(o->pos,player);
+        float dist=__builtin_sqrtf(rel.x*rel.x+rel.z*rel.z);
+        int can=canTake(o);
+        if(!can&&dist>range*1.3f)continue;
+        float k=(r-7)/max(range,dist);
         float x=mx+k*rel.x,y=my+k*rel.z;
-        circle(x,y,can?2.3f:1.7f,can?GOLD:LILAC,can?.98f:.55f,0);
-        if(i==closest)circle(x,y,5,ICE,.9f,1);
+        circle(x,y,can?2.45f:1.65f,can?GOLD:LILAC,can?.96f:.5f,0);
+        if(i==closest)circle(x,y,5,ICE,1,1.4f);
     }
     V vec=controls();
     float m=max(1,len(vec));
@@ -177,91 +210,109 @@ static void nav(void){
         disk(x,y,28,on);
         tri(x-10,y-5+dir*4,x,y-5-dir*5,x+10,y-5+dir*4,col,1,3);
         center(j?"下降":"上昇",x,y+11,11,on?INK:WHITE);
-        if(wide&&!touch)center(j?"Q":"E",x-43,y,14,LILAC);
+        if(wide&&!touch){
+            circle(x-44,y,11,INK,.69f,0);
+            center(j?"Q":"E",x-44,y,12,WHITE);
+        }
     }
-    float cx=width/2+(wide?0:15),yy=height-38;
-    clearText();append("高さ  ");decimal(player.y,1);append(" cm");
-    box(cx-60,yy-14,120,28,14,INK,.73f,0);
-    center(buf,cx,yy,13,ICE);
+    float cx=width/2+(width<480?17:0),yy=height-37;
+    clearText();append("高さ  ");measure(player.y);
+    panel(cx-66,yy-14,132,28,14,INK,.78f,0);
+    center(buf,cx,yy,min(13,120/textWidth(1)),ICE);
     if(!started){
-        const char *hint=touch?"ドラッグで移動　▲▼で高さ調整":"WASD / 矢印で移動　 E・Qで上下";
-        float y=height-(wide?82:160),w=touch?235:268;
-        box(width/2-w/2,y-18,w,36,18,INK,.8f,0);
-        center(hint,width/2,y,14,WHITE);
+        int tiny=width<495&&height<490;
+        const char *hint=touch?(tiny?"ドラッグで移動":"ドラッグで移動　▲▼で上下"):
+                         (tiny?"矢印で移動・E Q で上下":"WASD / 矢印で移動　E・Q で上下");
+        float y=height-((width<495&&!tiny)?160:81),w=tiny?146:touch?228:272;
+        panel(cx-w/2,y-18,w,36,18,INK,.83f,0);
+        center(hint,cx,y,tiny?11:14,WHITE);
+    }else if(n&&active>=0){
+        clearText();append(items[active].name);
+        append(burst>.1f?"を分解":"を吸収中");
+        float w=width<480?155:198;
+        panel(cx-w/2,yy-52,w,32,16,INK,.82f,0);
+        center(buf,cx,yy-36,min(14,(w-16)/textWidth(1)),GOLD);
     }
 }
+
+/* Project solid endpoints, not the enclosing sphere. A long pencil
+   should get a tag just above the ferrule, never on the barrel. */
 static void guide(void){
-    if(closest>=0&&!n){
-        int k=toys[closest].kind;
-        V pos=toys[closest].pos,rel=sub(pos,player),q=project(pos);
-        float rr=(sizes[k]*.57f*q.z)/scale;
-        float x=q.x/scale,y=q.y/scale;
-        if(q.z<0){x=width/2+rel.x*100;y=height/2+rel.z*100;}
-        V hole=project(player);
-        float hx=hole.x/scale,hy=hole.y/scale,hr=diam*hole.z*.5f/scale;
-        float xx=clamp(x,58,width-58),yy=clamp(y-rr-20,110,height-112);
-        int below=0;
-        if(ab(xx-hx)<hr*2+67&&ab(yy-hy)<hr*1.55f+20){
-            below=y>hy;
-            yy=below?max(y+rr+22,hy+hr*1.55f+20):min(yy,hy-hr*1.55f-20);
-            yy=clamp(yy,94,height-64);
-        }
-        int out=x<15||x>width-15||y<85||y>height-65;
-        clearText();append(names[k]);
-        if(ab(rel.y)>.75f){
-            append(rel.y>0?"  ↑ ":"  ↓ ");decimal(ab(rel.y),1);append(" cm");
-        }
-        float pad=at>24?78:at>15?60:at>10?51:36;
-        xx=clamp(xx,pad+6,width-pad-6);
-        box(xx-pad,yy-13,2*pad,26,13,INK,.83f,0);
-        box(xx-pad,yy-13,2*pad,26,13,ICE,.53f,1);
-        center(buf,xx,yy,12,ICE);
-        if(!out){
-            float sign=below?-1:1;
-            float m=yy+sign*(19+sn(clock_s*3)*2);
-            tri(xx-5,m-2*sign,xx,m+3*sign,xx+5,m-2*sign,ICE,1,2);
-        }else{
-            V axis=unit(v(x-xx,y-yy,0));
-            float a=xx+axis.x*(pad-7),b=yy+axis.y*22;
-            tri(a+7*axis.x,b+7*axis.y,a-4*axis.x+5*axis.y,b-4*axis.y-5*axis.x,
-                a-4*axis.x-5*axis.y,b-4*axis.y+5*axis.x,ICE,1,0);
+    if(closest<0||n||advance||arrival>.2f)return;
+    Item *o=&items[closest];
+    V rel=sub(o->pos,player),q=project(o->pos);
+    float x=q.x/scale,y=q.y/scale;
+    if(q.z<0){
+        x=width*.5f+rel.x*width/max(.001f,diam);
+        y=height*.5f+(ss*rel.z-cc*rel.y)*height/max(.001f,diam);
+    }
+    float upper=y,lower=y;
+    if(o->land){upper-=o->radius*q.z/scale;lower+=o->radius*q.z/scale;}
+    else for(int i=o->start;i<o->end;i++){
+        Part *p=&parts[i];
+        for(int end=0;end<1+(p->shape==ROD);end++){
+            V a=project(end?p->q:p->p);
+            if(a.z<=0)continue;
+            float r=p->shape==ROD?(end?p->b:p->a):p->half.y*cc+p->half.z*ss;
+            upper=min(upper,(a.y-a.z*r)/scale);
+            lower=max(lower,(a.y+a.z*r)/scale);
         }
     }
-    if(n>0 || notice>0 || warning>0){
-        float y=height-(wide?90:126);
-        if(height<480)y=height-78;
-        clearText();
-        if(notice>0)append(level==1?"あひる・エイリアン 解禁！":level==2?"ロケット 解禁！":"土星 解禁！");
-        else if(n){
-            if(burst>0)append("粉砕！");
-            else{append("吸収  ");digits(eaten,1);append(" 粒");}
-        }
-        else append("小さな物を吸って成長しよう");
-        float w=(warning>0&&!n)||notice>0?214:132;
-        box(width/2-w/2,y-16,w,32,16,INK,.82f,0);
-        center(buf,width/2,y,14,GOLD);
+    clearText();append(o->name);
+    if(ab(rel.y)>.56f*pull()){
+        append(rel.y>0?"  ↑ ":"  ↓ ");measure(ab(rel.y));
     }
+    float pad=clamp(textWidth(12.5f)*.5f+13,34,width*.33f);
+    float xx=clamp(x,pad+21,width-pad-21);
+    float low=xx-pad<350?106:36;
+    if(xx+pad>width-110)low=max(low,74);
+    float high=height-112;
+    if(xx-pad<138||xx+pad>width-90)high=height-163;
+    if(height<445)high=height-101;
+    float yy=clamp(upper-29,low,high);
+    int outside=q.z<0||x<12||x>width-12||y<low-25||y>high+65;
+    V h=project(player);
+    float hx=h.x/scale,hy=h.y/scale,hr=diam*h.z*.5f/scale;
+    int below=0;
+    if(!outside && y>hy && lower+26<=high){yy=lower+26;below=1;}
+    if(ab(xx-hx)<hr*2.2f+pad && ab(yy-hy)<hr*1.8f+23){
+        below=y>hy && hy+1.8f*hr+23<high;
+        yy=clamp(hy+(below?1:-1)*(1.8f*hr+23),low,high);
+    }
+    panel(xx-pad,yy-13,2*pad,26,13,INK,.84f,0);
+    panel(xx-pad,yy-13,2*pad,26,13,ICE,.64f,1);
+    center(buf,xx,yy,min(12.5f,(pad*2-12)/textWidth(1)),ICE);
+    V dir=outside?unit(v(x-xx,y-yy,0)):v(0,below?-1:1,0);
+    if(ab(dir.x)+ab(dir.y)<.001f)dir=v(0,1,0);
+    float distance=1/max(ab(dir.x)/(pad+8),ab(dir.y)/21);
+    float a=xx+dir.x*distance,b=yy+dir.y*distance;
+    tri(a+6*dir.x,b+6*dir.y,a-4*dir.x+6*dir.y,b-4*dir.y-6*dir.x,
+        a-4*dir.x-6*dir.y,b-4*dir.y+6*dir.x,INK,.82f,0);
+    tri(a+4*dir.x,b+4*dir.y,a-3*dir.x+4*dir.y,b-3*dir.y-4*dir.x,
+        a-3*dir.x-4*dir.y,b-3*dir.y+4*dir.x,ICE,1,0);
 }
 static void button(float x,float y,const char *s,int lit){
-    box(x-109,y-21,218,42,21,lit?ICE:0x252d4d,1,0);
+    panel(x-109,y-21,218,42,21,lit?ICE:0x252d4d,1,0);
     center(s,x,y,15,lit?INK:WHITE);
 }
 static void modal(void){
     float x=width/2,y=height/2;
-    box(0,0,width,height,0,INK,.51f,0);
-    box(x-151,y-134,302,268,24,INK,.95f,0);
-    box(x-151,y-134,302,268,24,LILAC,.42f,1);
+    panel(0,0,width,height,0,INK,.51f,0);
+    panel(x-151,y-134,302,268,24,INK,.95f,0);
+    panel(x-151,y-134,302,268,24,LILAC,.42f,1);
     center("POCKET  GRAVITY",x,y-101,13,ICE);
-    center(won?"土星を吸収！":"ひとやすみ",x,y-66,27,WHITE);
+    center(won?"太陽を吸収！":"ひとやすみ",x,y-66,27,WHITE);
     if(won){
-        clearText();append("直径 ");decimal(diam,2);append(" cm   /   ");digits(eaten,1);append(" 粒");
-        center(buf,x,y-20,16,GOLD);
-        clearText();decimal(finish_s,1);append(" 秒");
-        center(buf,x,y+10,15,WHITE);
+        clearText();append("最終直径  ");measure(diam);
+        center(buf,x,y-26,17,GOLD);
+        clearText();digits(eaten,1);append(" 粒   /   ");
+        digits((int)finish_s/60,1);append(" 分 ");
+        digits((int)finish_s%60,2);append(" 秒");
+        center(buf,x,y+7,14,WHITE);
         button(x,y+65,"もう一度あそぶ",1);
     }else{
-        center("星を吸って大きくなり、土星をめざそう",x,y-29,13,GOLD);
-        center("レーダーは真上から見た位置だよ",x,y-5,13,WHITE);
+        center("小さな物から吸い込んで太陽をめざそう",x,y-29,13,GOLD);
+        center("左下の金色の点が今吸える物だよ",x,y-5,13,WHITE);
         button(x,y+37,"つづける",1);
         button(x,y+91,"はじめから",0);
     }
