@@ -21,6 +21,16 @@ static Shard shards[MAX_SHARDS];
 static int n,eaten,won,mute,started,paused,closest,nextBig,active,advance;
 static double area,committed;
 static float combo;
+/* Count successful manual captures, never individual grains or the
+   cutaway's automatic rooms. The best belongs to this page instance. */
+static int chain,peak,record,newRecord;
+static float grace,chainFlash;
+static void chainBreak(void){
+    if(home)return;
+    chain=(n||grace>0)?chain+1:1;
+    if(chain>peak)peak=chain;
+    grace=.62f;chainFlash=1;
+}
 static struct {V start;float w;} peel[5];
 static float clock_s,play_s,finish_s,diam,cam,pulse,chime,notice,burst,warning,spinTime;
 static float zoom,arrival,previousGate;
@@ -117,7 +127,8 @@ static void shatter(int id){
     Item *o=&items[id];
     if(n+o->pieces>MAX_SHARDS)return;
     if(!stage&&id<interior)committed+=o->gain*o->gain;
-    combo=sat(combo+(n?.32f:.1f));
+    chainBreak();
+    combo=sat(combo+((n||chain>1)?.32f:.1f));
     o->broken=1;burst=1;active=id;sfx(0);
     if(o->land){
         peel[id].start=toMap(unit(sub(nearest(o,player),globeCenter)));
@@ -246,6 +257,7 @@ static void enter(int s){
 }
 void restart(void){
     n=won=eaten=paused=started=0;
+    chain=peak=newRecord=0;grace=chainFlash=0;
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
     combo=0;committed=area=diam=1;
     seed=19761;release();sfx(4);enter(0);
@@ -292,6 +304,11 @@ static void step(float dt){
     if(paused)return;
     clock_s+=dt;spinTime+=dt*(1+.65f*pulse+.38f*combo+(n?.24f:0));
     if(won){cam+=(cameraGoal()-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
+    chainFlash=max(0,chainFlash-dt*2.35f);
+    if(!n&&grace>0){
+        grace=max(0,grace-dt);
+        if(!grace)chain=0;
+    }
     phase+=dt;
     arrival=max(0,arrival-dt);combo=max(0,combo-dt*.17f);
     chime-=dt;notice-=dt;warning-=dt;
@@ -365,7 +382,7 @@ static void step(float dt){
     if(home&&!n&&houseClock>3.52f){
         int intact=0;
         for(int i=0;i<street;i++)intact+=!items[i].broken;
-        if(!intact){release();enter(1);return;}
+        if(!intact){chain=0;grace=0;release();enter(1);return;}
     }
     if(stage){
         remaining=surfaceCount();
@@ -376,7 +393,11 @@ static void step(float dt){
                 if(district==5){enter(3);return;}
                 district++;bare=0;remaining=surfaceCount();previousGate=diam;
             }else if(stage==3&&items[earth].broken){enter(4);return;}
-            else if(stage==4&&items[hub].broken){won=1;finish_s=play_s;sfx(3);}
+            else if(stage==4&&items[hub].broken){
+                newRecord=peak>record;
+                if(newRecord)record=peak;
+                won=1;finish_s=play_s;sfx(3);
+            }
         }
     }
     float rate=stage==3?.83f:stage==2?1.58f:3.3f;

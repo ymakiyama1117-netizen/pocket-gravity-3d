@@ -47,7 +47,7 @@ void pointer(int action,int id,float x,float y){
         if(hit(x,y,width-80,34,24)){mute=!mute;return;}
         if(won||paused){
             if(ab(x-width/2)<113){
-                if(ab(y-height/2-(won?65:91))<24){restart();return;}
+                if(ab(y-height/2-(won?83:91))<24){restart();return;}
                 if(paused&&ab(y-height/2-37)<23)toggle();
             }
             return;
@@ -213,6 +213,15 @@ static void top(void){
     fitLabel(a,t+36,r-a,wide?16:14,GOLD,0);
     panel(a,t+52,r-a,5,2.5f,0x4b6278,.97f,0);
     if(f>0)panel(a,t+52,max(5,(r-a)*f),5,2.5f,ICE,1,0);
+    if(chain>=2&&!house&&!won&&!paused){
+        float y=t+89,shine=ease(chainFlash);
+        panel(left,y-14,100,28,14,INK,.92f,0);
+        panel(left,y-14,100,28,14,GOLD,.44f+.46f*shine,1);
+        circle(left+14,y+2,4.6f,ICE,1,1.8f);
+        circle(left+21,y-2,4.6f,GOLD,1,1.8f);
+        clearText();digits(chain,1);append(" 連鎖");
+        fitLabel(left+61,y,64,14+shine*1.4f,GOLD,1);
+    }
 }
 /* A bearing in the movement plane. Positive Z is towards the
    player at the bottom of the screen, independently of elevation. */
@@ -366,6 +375,7 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
         float w=j==0||j==4||j==5?-1:j==1||j==6||j==7?1:0;
         float sx=clamp(x+u*(pad+24),pad+15,width-pad-15);
         float topEdge=sx-pad<(wide?352:293)?119:36;
+        if(chain>=2&&sx-pad<130)topEdge=wide?147:141;
         if(sx+pad>width-112)topEdge=max(topEdge,89);
         float bottomEdge=height-34;
         if(sx-pad<mx+71)bottomEdge=min(bottomEdge,my-(wide?100:95));
@@ -461,15 +471,22 @@ static void modal(void){
     panel(x-151,y-134,302,268,24,INK,.95f,0);
     panel(x-151,y-134,302,268,24,LILAC,.42f,1);
     center("POCKET  GRAVITY",x,y-101,13,ICE);
-    center(won?"太陽系をすべて吸収！":"ひとやすみ",x,y-66,27,WHITE);
+    center(won?"太陽系をすべて吸収！":"ひとやすみ",x,y-69,24,WHITE);
     if(won){
         clearText();append("最終直径  ");measure(diam);
-        center(buf,x,y-26,17,GOLD);
+        center(buf,x,y-38,16,GOLD);
         clearText();digits(eaten,1);append(" 粒   /   ");
         digits((int)finish_s/60,1);append(" 分 ");
         digits((int)finish_s%60,2);append(" 秒");
-        center(buf,x,y+7,14,WHITE);
-        button(x,y+65,"もう一度あそぶ",1);
+        center(buf,x,y-15,13,WHITE);
+        line(x,y+6,x,y+48,LILAC,.32f,1);
+        center("最高連鎖",x-63,y+12,12,LILAC);
+        center(newRecord?"ベスト更新！":"自己ベスト",x+63,y+12,12,newRecord?GOLD:LILAC);
+        clearText();digits(peak,1);append(" 連鎖");
+        center(buf,x-63,y+36,17,ICE);
+        clearText();digits(record,1);append(" 連鎖");
+        center(buf,x+63,y+36,17,GOLD);
+        button(x,y+83,"もう一度あそぶ",1);
     }else{
         center("金色の点は、今吸い込めるもの",x,y-35,13,GOLD);
         center("水色の矢印に沿って動こう",x,y-14,13,ICE);
