@@ -47,9 +47,9 @@ void pointer(int action,int id,float x,float y){
     }
     if(!action){
         if(hit(x,y,width-32,34,24)){toggle();return;}
-        if(hit(x,y,width-80,34,24)){mute=!mute;return;}
+        if(hit(x,y,width-80,34,24)){mute=!mute;if(mute)prizeTone(0);return;}
         V sound=soundButtons();
-        if(hit(x,y,sound.x,sound.y,23)){fxOff=!fxOff;return;}
+        if(hit(x,y,sound.x,sound.y,23)){fxOff=!fxOff;if(fxOff)prizeTone(0);return;}
         if(hit(x,y,sound.x+48,sound.y,23)){musicOff=!musicOff;return;}
         if(won||paused){
             if(ab(x-width/2)<113){
@@ -80,6 +80,7 @@ int key(int code,int pressed,int repeat){
         if(code==77)mute=!mute;
         if(code==66)musicOff=!musicOff;
         if(code==70)fxOff=!fxOff;
+        if(mute||fxOff)prizeTone(0);
     }
     if(!pressed||(!home&&!repeat))keys[code]=pressed;
     return code==32||(code>=37&&code<=40)||code==16;
@@ -497,6 +498,13 @@ static void directionText(V rel,float extent,float distance){
 }
 /* Fit the label to the free space on either side of the contact mark.
    The score favours a short leader without covering the hole or controls. */
+/* Reserve the gap above the horizon, or the gap between HUD clusters on
+   short landscape screens. Coordinates are in the same units as the HUD. */
+static V prizeTitle(void){
+    if(width>620&&height<535)
+        return v(width*.5f+92,77,min(47,(width-440)*.138f));
+    return v(width*.5f,max(166,height*.288f),min(min(width*.124f,55),height*.063f));
+}
 static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
     float best=1.e19f;
     V pos=v(0,0,0);
@@ -524,6 +532,10 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
         float sy=clamp(j>=8?body.y+(j==8?-1:1)*(body.z+35):y+w*58,topEdge,bottomEdge);
         float dx=max(0,ab(sx-hx)-pad),dy=max(0,ab(sy-hy)-22);
         float score=ab(sx-x)+ab(sy-y)+j*2;
+        if(prize){
+            V title=prizeTitle();
+            if(ab(sx-title.x)<pad+3.3f*title.z&&ab(sy-title.y)<title.z+26)score+=960;
+        }
         if(stage>=4){
             float a=max(0,ab(sx-body.x)-pad),b=max(0,ab(sy-body.y)-22);
             if(a*a+b*b<(body.z+6)*(body.z+6))score+=390;
@@ -665,10 +677,154 @@ static void modal(void){
         button(x,y+91,"はじめから",0);
     }
 }
+/* Light emitted at the live horizon returns there even while steering.
+   Analytic positions keep this independent of gameplay RNG and frame rate. */
+static const uint spectrum[]={0xff718c,0xffb556,0xfff48a,0x74ffbb,0x65efff,0x9590ff,0xff8ce2};
+static void glint(float x,float y,float r,float angle,uint color,float alpha){
+    float p[16];
+    for(int i=0;i<8;i++){
+        float len=r*(i&1?.27f:i%4?.76f:1);
+        float a=angle+i*PI*.25f;
+        p[2*i]=(x+len*cs(a))*scale;p[2*i+1]=(y+len*sn(a))*scale;
+    }
+    path(p,8,color,alpha,0);
+    if(r>4)circle(x,y,.22f*r,WHITE,alpha,0);
+}
+static void prizeWaves(float x,float y,float radius,int k,float t){
+    float span=min(width,height),reach=span*(k==6?.91f:.66f);
+    for(int j=0;j<(k==6?3:k>=3?2:1);j++){
+        float u=sat((t-j*.085f)*1.68f);
+        if(u<=0||u>=1)continue;
+        float a=(1-ease(u))*ease(16*u);
+        float r=radius+reach*u*(1.76f-.76f*u);
+        uint c=j==0?GOLD:j==1?(k>=4?0xb59eff:ICE):WHITE;
+        circle(x,y,r,c,.115f*a,14);
+        circle(x,y,r,c,.36f*a,6);
+        circle(x,y,r,WHITE,.95f*a,1.65f);
+        if(k==6)for(int i=0;i<14;i++){
+            float start=(i/14.f+t*.63f+j*.27f)*TAU;
+            arc(x*scale,y*scale,(r+5)*scale,start,start+.376f,spectrum[i%7],a*.92f,3*scale);
+        }
+    }
+    float out=sat(t*1.48f),fade=(1-ease(out))*ease(t*40);
+    if(fade>0)for(int i=0;i<15+k*4;i++){
+        float a=2.4f*i+.28f*out;
+        float dirX=cs(a),dirY=sn(a);
+        float r=radius+(1-(1-out)*(1-out))*span*(.30f+.052f*(i*17%13));
+        float l=span*(.05f+.018f*(i%5))*fade;
+        uint c=k>=5?spectrum[i%7]:k>=2&&i%3==0?ICE:GOLD;
+        float tx=x+dirX*r,ty=y+dirY*r;
+        line(tx,ty,tx-dirX*l,ty-dirY*l,c,.25f*fade,5);
+        line(tx,ty,tx-dirX*l,ty-dirY*l,c,fade,1.7f);
+        glint(tx,ty,3+i%7,a,c,fade);
+    }
+    if(k>=2)for(int j=0;j<(k==6?7:k>=4?4:2);j++){
+        uint color=k==6?spectrum[j]:j==0?GOLD:j==1?ICE:0xca9bff;
+        float lastX=0,lastY=0;
+        for(int i=0;i<=14;i++){
+            float u=sat(t*1.15f-i*.009f);
+            float a=TAU*(1.27f*u+j/(k==6?7.f:k>=4?4.f:2.f));
+            float r=radius+span*sn(PI*u)*(k==6?.57f:.35f);
+            float tx=x+cs(a)*r,ty=y+sn(a)*r*(k==6?.9f:.6f);
+            float alpha=(1-i/15.f)*ease(u*8)*ease((1-u)*6);
+            if(i){
+                line(lastX,lastY,tx,ty,color,.31f*alpha,6);
+                line(lastX,lastY,tx,ty,color,alpha,2.4f);
+            }else glint(tx,ty,k==6?12:8,a,WHITE,alpha);
+            lastX=tx;lastY=ty;
+        }
+    }
+    if(k>=5)for(int i=0;i<(k==6?51:36);i++){
+        float u=sat(t*1.65f-(i*13%23)*.026f);
+        if(u<=0||u>=1)continue;
+        float r=3+i*11%8,px=width*((i*59%103)*.011f-.12f+.23f*u);
+        float py=height*(u*1.13f-.09f);
+        uint c=spectrum[i%7];
+        float a=ease(u*5)*ease((1-u)*3);
+        line(px,py,px-4,py-r*2.6f,c,a*.48f,1.7f);
+        glint(px,py,r,7*u+i,c,a);
+    }
+}
+static V pullGlyph(float x,float y,float hx,float hy,float u,float turns){
+    float a=u*u*turns,csA=cs(a),snA=sn(a),r=(1-u)*(1+.52f*u);
+    return v(hx+r*((x-hx)*csA-(y-hy)*snA),hy+r*((x-hx)*snA+(y-hy)*csA),0);
+}
+/* Sparse silhouettes for the last few frames of each disintegrating glyph. */
+static const unsigned char strokes[][7]={
+    {14,17,17,17,17,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
+    {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
+    {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
+    {14,17,17,15,1,1,14},{0,31,1,1,1,31,0},{16,8,1,1,2,4,24},
+    {5,4,31,4,21,21,4},{4,4,4,4,4,0,4}
+};
+static void celebrate(void){
+    if(!prize){if(!finale)guide();return;}
+    int k=prize>=600?6:prize/100;
+    V h=project(player),title=prizeTitle();
+    float hx=h.x/scale,hy=h.y/scale,t=prizeAge/prizeLife();
+    float radius=h.z*apparent()*.5f/scale;
+    prizeWaves(hx,hy,radius,k,t);
+    if(!finale)guide();
+    float x=title.x,y=title.y+title.z*(.74f*(1-ease(t*8))-.37f*t);
+    float z=title.z*(.42f+.58f*ease(t*9)+.16f*ease(t*12)*(1-ease((t-.10f)*9))-.053f*ease((t-.17f)*18)*(1-ease((t-.22f)*13)));
+    int style=k==6?960:950;
+    uint color=k==6?0xdfffff:k>=4?0xf5a2ff:k>=2?ICE:GOLD;
+    float a=ease(t*25+.37f)*(1-ease((t-.47f)*10));
+    if(a>0){
+        for(int j=-1;j<=1;j+=2){
+            float tx=x+j*2.95f*z,ty=y-j*.17f*z;
+            glint(tx,ty,.23f*z,2*t,color,a);
+            if(k>=3)glint(tx-j*z*.2f,ty-.43f*z,.14f*z,2*t,GOLD,a);
+        }
+        if(k==6)for(int j=-3;j<=3;j++){
+            float tx=x+j*.48f*z,ty=y-z*(1.03f-.054f*ab(j)+j*.027f);
+            glint(tx,ty,(j?.16f:.34f)*z,.14f,spectrum[j+3],a);
+        }
+    }
+    clearText();digits(prize,1);int count=at;
+    if(t<.55f){
+        append("コンボ！");
+        label(buf,x*scale,y*scale,z*scale,style,1,color,ease(t*25+.47f));
+        return;
+    }
+    static const char *suffix[]={"コ","ン","ボ","！"};
+    float step=.56f,offset=-(count*step+4)*.5f;
+    for(int i=0;i<count+4;i++){
+        char digit[]={buf[i],0};
+        float size=i<count?step:1;
+        float dx=(offset+size*.5f)*z;offset+=size;
+        float tx=x+dx,ty=y-dx*.052f;
+        /* Peel from the leading edge so the digits stay legible while the
+           punctuation and kana begin their clockwise sweep. */
+        float u=sat((t-.55f-(count+3-i)*.017f)*3);
+        float turns=k==6?6.7f:4.85f;
+        float dissolve=ease((u-.24f)*3.5f);
+        if(dissolve<1){
+            V p=pullGlyph(tx,ty,hx,hy,u,turns);
+            label(i<count?digit:suffix[i-count],p.x*scale,p.y*scale,z*scale*(1-.7f*u),style,1,color,1-dissolve);
+        }
+        if(!dissolve)continue;
+        int glyph=i<count?digit[0]-'0':10+i-count;
+        for(int j=0;j<35;j++){
+            if(!(strokes[glyph][j/5]&(16>>(j%5))))continue;
+            float w=sat(u+(j%7-3)*.036f*dissolve);
+            float ox=tx+z*.19f*size*(j%5-2),oy=ty+z*.124f*(j/5-3);
+            V p=pullGlyph(ox,oy,hx,hy,w,turns);
+            float d=(p.x-hx)*(p.x-hx)+(p.y-hy)*(p.y-hy);
+            if(d<radius*radius*.68f)continue;
+            uint c=k>=5?spectrum[(i+j)%7]:j%3?GOLD:color;
+            float alpha=dissolve*ease((1-u)*6);
+            V trail=pullGlyph(ox,oy,hx,hy,max(0,w-.023f),turns);
+            line(p.x,p.y,trail.x,trail.y,c,alpha*.59f,2.3f);
+            if(j%5==0)glint(p.x,p.y,4.5f,w*4,c,alpha);
+            else circle(p.x,p.y,1.8f,c,alpha,0);
+        }
+    }
+}
 static void hud(void){
     if(!won&&!paused){
-        if(finale>0)return;
-        tide();guide();nav();
+        if(finale>0){if(blackTime==0)celebrate();return;}
+        tide();celebrate();nav();
     }
     if(!compactMenu())top();
     if(won||paused)modal();

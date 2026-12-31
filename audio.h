@@ -256,6 +256,64 @@ static float fxScratch(float dt){
     return sum/(1+9*ab(sum));
 }
 
+/* A separate, short-lived voice so a capture or unlock can't steal the
+   impact. Its noise generator never advances the fracture/air streams. */
+static struct {
+    int level;
+    float t,lp,hp,phase;
+    uint seed;
+} medal;
+static void prizeTone(int level){
+    medal.level=mute||fxOff?0:(level>6?6:level);
+    medal.t=medal.lp=medal.hp=medal.phase=0;
+    medal.seed=85493;
+}
+static float prizeSample(float dt){
+    int k=medal.level;
+    if(!k)return 0;
+    float t=medal.t+=dt;
+    int grand=k==6;
+    float end=grand?1.34f:1.07f;
+    if(t>=end){medal.level=0;return 0;}
+    /* Drum head, with a fast falling transient and a small-speaker body. */
+    float d=sat(1-t*12);
+    medal.phase+=TAU*dt*((grand?65:79)+149*d*d);
+    float p=medal.phase,body=sat(1-t*(grand?1.65f:2.4f));
+    float hit=body*body*(.177f*sn(p)+.089f*sn(2.05f*p)+.044f*sn(3.04f*p));
+    /* Airy, band-limited splash and inharmonic, slowly beating glints. */
+    medal.seed=1664525u*medal.seed+1013904223u;
+    float r=(medal.seed>>8)*(1.f/8388608)-1;
+    medal.lp+=min(.86f,15800*dt)*(r-medal.lp);
+    medal.hp+=min(.72f,6100*dt)*(medal.lp-medal.hp);
+    float u=1-t/end,shimmer=ease(t*52)*u*u;
+    float q=TAU*t;
+    float shine=.038f*sn(q*706)+.026f*sn(q*1058)+.021f*sn(q*1438)+.013f*sn(q*1774);
+    if(k>=2)shine+=.017f*sn(q*712)+.013f*sn(q*1935);
+    float air=(medal.lp-medal.hp)*(.215f+.135f*body);
+    float y=ease(t*330)*hit+shimmer*(shine+air);
+    /* A second bloom opens behind the initial strike at the upper tiers.
+       At 600 the broad low resonance and the returning trail overlap. */
+    if(k>=3){
+        float b=ease((t-.071f)*14)*u;
+        y+=b*(.022f*sn(q*523)+.024f*sn(q*798)+.015f*sn(q*(1568+28*t)));
+        if(k>=4)y+=b*.014f*sn(q*1064);
+    }
+    if(k>=5){
+        float w=ease((t-.12f)*5)*u;
+        y+=w*(.021f*sn(q*(1220+410*t))+.016f*sn(q*2123));
+        if(grand){
+            float bloom=ease((t-.132f)*16)*u;
+            float sweep=ease((t-.61f)*2.7f)*ease((end-t)*3.7f);
+            y+=bloom*(.084f*sn(q*131)+.043f*sn(q*267)+.034f*sn(q*394)+.024f*sn(q*531));
+            float glint=ease((t-.275f)*36)*u*u;
+            y+=glint*(.054f*sn(q*1048)+.030f*sn(q*1573)+.027f*sn(q*1054));
+            y+=sweep*(.21f*medal.hp+.020f*sn(q*(1540-491*t))+.012f*sn(q*(2130-477*t)));
+            y*=.91f;
+        }
+    }
+    return y;
+}
+
 void sfx(int type){
     if(type==5)flareAt=clock_s;
     if(type==4&&!paused&&!mute&&!fxOff)flareAt=-2;
@@ -327,7 +385,7 @@ float *audio(float rate){
             fxSmooth += min(1,8500.f*dt)*(fxLow-fxSmooth);
             mix += (.136f-.022f*fxChain)*fxAir*fxSmooth;
         }
-        mix+=fxCrumbs(dt)+fxScratch(dt);
+        mix+=fxCrumbs(dt)+fxScratch(dt)+prizeSample(dt);
         fxBuffer[j] = (1-ease((blackTime-.68f)/1.91f))*mix/(1.f+1.8f*ab(mix));
     }
     return fxBuffer;

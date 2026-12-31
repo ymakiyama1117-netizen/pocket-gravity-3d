@@ -288,7 +288,7 @@ static void render(void){
     float end=sat(blackTime/3.04f);
     float aperture=h.z*apparent()*.5f+.66f*__builtin_sqrtf(W*W+H*H)*end*end;
     float skyTime=stage==5?(blackTime?25+blackTime:5+deepSky):stage==4?phase:0;
-    begin(spinTime,focal,h.x,H-h.y,aperture,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,skyTime,clock_s,peel,atlasAxes,finale>0&&!paused&&!won);
+    begin(spinTime,focal,h.x,H-h.y,aperture,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,skyTime,clock_s,peel,atlasAxes,finale>0&&!paused&&!won&&(!prize||blackTime>0));
     int glow[sizeof satellites/sizeof satellites[0]],glows=0;
     for(int i=0;i<total;i++){
         Item *o=&items[i];

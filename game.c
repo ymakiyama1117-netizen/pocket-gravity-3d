@@ -35,10 +35,24 @@ static void geometry(void);
    cutaway's automatic rooms. The best belongs to this page instance. */
 static int chain,peak,record,newRecord;
 static float grace,chainFlash;
+/* Award each crossing here, even when several captures share a frame.
+   Keep an in-flight award independent of changes to the live chain. */
+static int prize,prizeQueue[8],prizeCount;
+static float prizeAge;
+static void prizeTone(int level);
+static float prizeLife(void){return prize>=600?1.38f:1.18f;}
+static void beginPrize(int value){
+    prize=value;prizeAge=0;
+    prizeTone(value/100);
+}
 static void chainBreak(void){
     if(home)return;
     chain=(n||grace>0)?chain+1:1;
     if(chain>peak)peak=chain;
+    if(chain%100==0){
+        if(!prize)beginPrize(chain);
+        else if(prizeCount<8)prizeQueue[prizeCount++]=chain;
+    }
     grace=stage>=4?2.7f:.62f;chainFlash=1;
 }
 static struct {V start;float w;} peel[5];
@@ -324,7 +338,7 @@ static void enter(int s){
 void restart(void){
     n=won=eaten=paused=started=0;
     deep=sideHere=sideTaken=deepOpen=0;kmUnit=1;finale=deepUnlockAge=blackTime=framing=0;planetsTaken=0;echoName=0;session++;
-    chain=peak=newRecord=0;grace=chainFlash=0;
+    chain=peak=newRecord=prizeCount=0;grace=chainFlash=0;beginPrize(0);
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
     flowName=0;combo=0;committed=area=diam=1;
     seed=19761;release();sfx(4);enter(0);
@@ -413,6 +427,14 @@ static void step(float dt){
     if(finale>0)finale+=dt;
     if(won){cam+=(cameraGoal()-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
     chainFlash=max(0,chainFlash-dt*2.35f);
+    if(prize&&(prizeAge+=dt)>=prizeLife()){
+        prize=0;
+        if(prizeCount){
+            beginPrize(prizeQueue[0]);
+            prizeCount--;
+            for(int i=0;i<prizeCount;i++)prizeQueue[i]=prizeQueue[i+1];
+        }
+    }
     if(!home&&!n&&grace>0){
         grace=max(0,grace-dt);
         if(!grace)chain=0;

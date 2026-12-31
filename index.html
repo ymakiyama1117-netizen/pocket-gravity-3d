@@ -140,6 +140,22 @@ const env={
   plane(hole);g.disable(g.SCISSOR_TEST)
  },
  label(p,x,y,size,weight,align,c,a){
+  if(weight>=950){
+   // Outlined HUD lettering. Position, motion and disintegration come from C.
+   const text=str(p),platinum=weight===960
+   ctx.save();ctx.translate(x,y);ctx.transform(1,-.052,-.09,1,0,0)
+   ctx.textAlign='center';ctx.globalAlpha=a
+   ctx.font='900 '+size+'px "Arial Black",Arial,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif'
+   const fill=ctx.createLinearGradient(0,-size*.42,0,size*.44)
+   fill.addColorStop(0,'#fff');fill.addColorStop(.45,platinum?'#fff':'#fff9bc')
+   fill.addColorStop(.5,platinum?'#9fe8ff':'#ffd343');fill.addColorStop(1,platinum?'#fff':'#ff9f23')
+   ctx.lineWidth=size*.238;ctx.strokeStyle='#161633';ctx.strokeText(text,0,size*.045)
+   ctx.lineWidth=size*.172;ctx.strokeStyle=css(c);ctx.strokeText(text,0,0)
+   ctx.lineWidth=size*.118;ctx.strokeStyle=platinum?'#342386':'#582037';ctx.strokeText(text,0,0)
+   ctx.fillStyle=ctx.strokeStyle=fill;ctx.lineWidth=size*.022
+   ctx.strokeText(text,0,0);ctx.fillText(text,0,0)
+   ctx.restore();return
+  }
   ctx.textAlign=['left','center','right'][align];ctx.globalAlpha=a;ctx.fillStyle=css(c)
   ctx.font=weight+' '+size+'px "Segoe UI",Arial,"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif'
   ctx.fillText(str(p),x,y)
@@ -158,7 +174,7 @@ const env={
   ink(c,a,b)
  }
 }
-const file=await fetch('journey.wasm?v=7.4')
+const file=await fetch('journey.wasm?v=7.5')
 if(!file.ok)throw Error(file.status)
 app=(await WebAssembly.instantiate(await file.arrayBuffer(),{env})).instance.exports
 mem=new Uint8Array(app.memory.buffer)
