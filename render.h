@@ -1,3 +1,4 @@
+#include "deepart.h"
 #include "space.h"
 static const char screen_vs[]="attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
 static const char material_vs[]=
@@ -22,6 +23,7 @@ static const char material_fs[]=
 " float lam=max(0.,dot(n,light));"
 " float shine=pow(max(0.,dot(n,normalize(light+view))),26.);"
 " vec3 c=tint.rgb;float alpha=1.;"
+DEEP_MATERIAL
 " if(mat>8.){"
 "   c=planet(n,mat-8.);"
 "   float rim=pow(1.-clamp(dot(n,view),0.,1.),2.7);"
@@ -59,7 +61,7 @@ extern void display(int start,int count,float cut);
 extern void horizon(void);
 static V project(V pos){
     V a=sub(pos,focus);
-    float d=stage==4?cam:cam-ss*a.y-cc*a.z;
+    float d=stage>=4?cam:cam-ss*a.y-cc*a.z;
     float f=focal/max(cam*.005f,d);
     return v(.5f*W+a.x*f,.5f*H-(cc*a.y-ss*a.z)*f,d>cam*.01f?f:-1);
 }
@@ -195,11 +197,13 @@ static void footprint(Item *o){
     }
     flat(sub(sub(a,u),w),sub(add(a,u),w),add(add(a,u),w),add(sub(a,u),w),v(0,1,0),tint);
 }
+#include "deepmesh.h"
 static void geometry(void){
     all=nv=0;mode=1;mesh(buf3,0,3,0);
     for(int i=0;i<total;i++){
         Item *o=&items[i];o->first=all+nv;
-        int skip=o->broken||(stage<2&&i>=islandEnd[0]);
+        if(stage==5&&!o->broken)deepMesh(o,beacon->kind,beacon->tint,beacon->accent);
+        int skip=stage==5||o->broken||(stage<2&&i>=islandEnd[0]);
         for(int j=o->start;!skip&&j<o->end;j++){
             Part *p=&parts[j];
             if(p->shape==ROD)barrel(p);
@@ -263,7 +267,9 @@ static void render(void){
     ss=tiltNow;
     cc=__builtin_sqrtf(1-ss*ss);
     V h=project(player);
-    begin(spinTime,focal,h.x,H-h.y,h.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,stage==4?phase:0,clock_s,peel,atlasAxes);
+    float end=ease((finale-3.15f)/1.28f);
+    float skyTime=stage==5?(finale?25+finale:5+deepSky):stage==4?phase:0;
+    begin(spinTime,focal,h.x,H-h.y,h.z*apparent()*.5f*(1+end*1.15f),cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,skyTime,clock_s,peel,atlasAxes);
     for(int i=0;i<total;i++){
         Item *o=&items[i];
         if(o->broken||!o->verts||i==earth)continue;
@@ -274,15 +280,15 @@ static void render(void){
         if(stage==1&&i>=shore&&cam<22&&H<W&&ab(player.x)<17&&ab(player.z)<17)continue;
         if(stage==2&&i>=shore&&len(sub(player,o->pos))-o->radius>cam*2.7f)continue;
         V a=sub(o->pos,focus);
-        float d=stage==4?cam:cam-ss*a.y-cc*a.z,r=o->radius;
-        if(stage==4&&ab(ss*a.y+cc*a.z)>cam*7+r)continue;
+        float d=stage>=4?cam:cam-ss*a.y-cc*a.z,r=o->radius;
+        if(stage>=4&&ab(ss*a.y+cc*a.z)>cam*7+r)continue;
         if(d+r<0||d-r>cam*7||r*focal/max(.001f,d)<.65f)continue;
         if(ab(a.x)-r>(d+r)*W*.5f/focal||ab(cc*a.y-ss*a.z)-r>(d+r)*H*.5f/focal)continue;
         float cut=1e15f;
         /* Only the roof and upstairs can occlude the playable room.
            Move the cutaway plane with the camera while pulling back. */
         if(!stage&&i>=upstairs&&i<street)cut=-261+.72f*(cam-535);
-        display(o->first,o->verts,cut);
+        display(o->first,(stage==5&&beacon->kind)?-o->verts:o->verts,cut);
     }
     /* Translucent contact shadows require a complete opaque depth buffer. */
     if(stage<2)for(int i=0;i<total;i++){

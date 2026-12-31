@@ -45,6 +45,7 @@ void pointer(int action,int id,float x,float y){
     if(!action){
         if(hit(x,y,width-32,34,24)){toggle();return;}
         if(hit(x,y,width-80,34,24)){mute=!mute;return;}
+        if(hit(x,y,width-32,82,23)){musicOff=!musicOff;return;}
         if(won||paused){
             if(ab(x-width/2)<113){
                 if(ab(y-height/2-(won?83:91))<24){restart();return;}
@@ -72,6 +73,7 @@ int key(int code,int pressed,int repeat){
         if(code==82||(won&&code==13))restart();
         if(code==80||code==27)toggle();
         if(code==77)mute=!mute;
+        if(code==66)musicOff=!musicOff;
     }
     if(!pressed||(!home&&!repeat))keys[code]=pressed;
     return code==32||(code>=37&&code<=40)||code==16;
@@ -116,6 +118,21 @@ static void disk(float x,float y,float r,int on){
 static const char *sceneName[]={"リビング","街","海と陸","地球","宇宙"};
 /* World units change as we leave the room and then the city. */
 static void measure(float value){
+    if(stage==5){
+        double km=ab(value)*kmUnit;
+        if(value<0)append("−");
+        const char *suffix;
+        double number;
+        if(km>=LY*1.e8){number=km/(LY*1.e8);suffix="億光年";}
+        else if(km>=LY*1.e4){number=km/(LY*1.e4);suffix="万光年";}
+        else if(km>=LY*.01){number=km/LY;suffix=" 光年";}
+        else if(km>=1.e8){number=km/1.e8;suffix="億 km";}
+        else if(km>=1.e4){number=km/1.e4;suffix="万 km";}
+        else {number=km;suffix=" km";}
+        if(number<99.95)decimal((float)number,number<9.995?2:1);
+        else digits((int)(number+.5),1);
+        append(suffix);return;
+    }
     float m=ab(value)*worldMetres();
     if(m<.00005f&&stage>0){append(stage==1?"0 m":"0 km");return;}
     if(value<0 && m>.00005f)append("−");
@@ -158,12 +175,22 @@ static void top(void){
     if(paused)tri(x+44,27,x+44,41,x+55,34,WHITE,1,0);
     else for(int j=0;j<2;j++)panel(x+43+j*7,27,3.4f,14,1,WHITE,1,0);
 
+    disk(x+48,82,19,0);
+    uint note=musicOff||mute?LILAC:ICE;
+    line(x+45,76,x+54,74,note,1,2.6f);
+    for(int j=0;j<2;j++){
+        float xx=x+45+j*9,y=76-j*2;
+        line(xx,y,xx,y+11,note,1,1.8f);
+        circle(xx-2.6f,y+11,3.2f,note,1,0);
+    }
+    if(musicOff||mute)line(x+39,72,x+57,92,GOLD,1,2.3f);
+
     float left=wide?21:12,t=wide?18:12,w=min(wide?326:278,width-left-108);
     float split=left+w*.45f,r=left+w-14,a=split+14;
     panel(left,t,w,70,17,INK,.86f,0);
     panel(left,t,w,70,17,WHITE,.23f,1);
     line(split,t+12,split,t+58,LILAC,.25f,1);
-    clearText();append("直径   /   ");append(atHome()?"家":sceneName[stage]);
+    clearText();append("直径   /   ");append(atHome()?"家":stage<5?sceneName[stage]:deep<6?"恒星":deep<11?"星雲":deep<17?"銀河":"大宇宙");
     txt(buf,left+13,t+16,11,ICE,0,700);
     clearText();measure(diam);
     float maxWidth=split-left-24;
@@ -183,6 +210,13 @@ static void top(void){
         clearText();digits((int)(100*f),1);append(" %");
         fitLabel(r,t+15,r-a-31,12,ICE,2);
         clearText();append(f>=1?"街に到着":"家を吸収中");
+    }else if(stage==5){
+        int cleared=deep+items[0].broken;
+        txt("太陽の先",a,t+15,11,LILAC,0,600);
+        clearText();digits(cleared,1);append(" / ");digits(BEACONS,1);
+        fitLabel(r,t+15,max(22,r-a-47),12,ICE,2);
+        f=(float)cleared/BEACONS;
+        clearText();append(won?"クリア！":finale>0?"宇宙を吸収中":beacon->name);
     }else if(stage>=1&&!won&&(stage>1||diam>=14)){
         int island=stage==1||stage==2;
         int space=stage==4;
@@ -308,7 +342,8 @@ static void nav(void){
         append("地表から  ");
         measure(max(0,len(sub(player,globeCenter))-6371.f));
     }else{
-        append("高さ  ");measure(player.y);
+        if(stage==5&&deep<6){append("太陽の ");decimal((float)(beacon->km/SOL),deep?1:2);append(" 倍");}
+        else {append("高さ  ");measure(player.y);}
     }
     panel(cx-66,yy-14,132,28,14,INK,.82f,0);
     fitLabel(cx,yy,120,13,ICE,1);
@@ -349,7 +384,7 @@ static void directionText(V rel,float extent,float distance){
     if(side)append(rel.x<0?"左":"右");
     if(depth)append(rel.z<0?"奥":"手前");
     if(side||depth)append("へ");
-    if(stage==4){
+    if(stage>=4){
         if(!at)append("星に向かって移動");
         if(heightNeeded&&!held(1)&&!held(-1))append("　高さ自動");
     }else if(stage==3&&!heightNeeded){
@@ -369,18 +404,18 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
     float best=1.e19f;
     V pos=v(0,0,0);
     V body=v(0,0,0);
-    if(stage==4){
+    if(stage>=4){
         Item *goal=&items[closest];
         body=mul(project(goal->pos),1/scale);
         body.z*=parts[goal->start].half.x;
     }
-    for(int j=0;j<(stage==4?10:8);j++){
+    for(int j=0;j<(stage>=4?10:8);j++){
         float u=j==2||j==4||j==6?-1:j==3||j==5||j==7?1:0;
         float w=j==0||j==4||j==5?-1:j==1||j==6||j==7?1:0;
         float sx=clamp(x+u*(pad+24),pad+15,width-pad-15);
         float topEdge=sx-pad<(wide?352:293)?119:36;
         if(chain>=2&&sx-pad<130)topEdge=wide?147:141;
-        if(sx+pad>width-112)topEdge=max(topEdge,89);
+        if(sx+pad>width-112)topEdge=max(topEdge,131);
         float bottomEdge=height-34;
         if(sx-pad<mx+71)bottomEdge=min(bottomEdge,my-(wide?100:95));
         if(sx+pad>bx-(wide?65:39))bottomEdge=min(bottomEdge,by-67);
@@ -392,7 +427,7 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
         float sy=clamp(j>=8?body.y+(j==8?-1:1)*(body.z+35):y+w*58,topEdge,bottomEdge);
         float dx=max(0,ab(sx-hx)-pad),dy=max(0,ab(sy-hy)-22);
         float score=ab(sx-x)+ab(sy-y)+j*2;
-        if(stage==4){
+        if(stage>=4){
             float a=max(0,ab(sx-body.x)-pad),b=max(0,ab(sy-body.y)-22);
             if(a*a+b*b<(body.z+6)*(body.z+6))score+=390;
         }
@@ -408,7 +443,7 @@ static void guide(void){
     V rel=sub(aim,player),q=project(aim),h=project(player);
     float extent=pull(),distance=len(rel),gap=max(0,distance-extent);
     if(distance<.000001f)return;
-    float hx=h.x/scale,hy=h.y/scale,hr=max(1,diam*h.z*.5f/scale);
+    float hx=h.x/scale,hy=h.y/scale,hr=max(1,apparent()*h.z*.5f/scale);
     float x=q.x/scale,y=q.y/scale;
     int off=q.z<0||x<10||x>width-10||y<10||y>height-10;
     if(off){
@@ -424,7 +459,8 @@ static void guide(void){
     clearText();append(items[closest].name);
     float nameWidth=textWidth(13);
     clearText();
-    if(gap>extent*.002f){append("あと ");measure(gap);}
+    if(stage==5){append("径 ");measure(1000);}
+    else if(gap>extent*.002f){append("あと ");measure(gap);}
     else append("吸収圏内");
     float gapWidth=textWidth(11.5f);
     directionText(rel,extent,distance);
@@ -459,7 +495,8 @@ static void guide(void){
     txt(buf,split-6*fact,ty-9,13*fact,WHITE,2,700);
     line(split,ty-14,split,ty-4,LILAC,.46f,1);
     clearText();
-    if(gap>extent*.002f){append("あと ");measure(gap);}
+    if(stage==5){append("径 ");measure(1000);}
+    else if(gap>extent*.002f){append("あと ");measure(gap);}
     else append("吸収圏内");
     txt(buf,split+6*fact,ty-9,11.5f*fact,GOLD,0,700);
     directionText(rel,extent,distance);
@@ -474,8 +511,8 @@ static void modal(void){
     panel(0,0,width,height,0,INK,.51f,0);
     panel(x-151,y-134,302,268,24,INK,.95f,0);
     panel(x-151,y-134,302,268,24,LILAC,.42f,1);
-    center("POCKET  GRAVITY",x,y-101,13,ICE);
-    center(won?"太陽系をすべて吸収！":"ひとやすみ",x,y-69,24,WHITE);
+    center(won?"1 cm の始まりから、星々の果てへ":"POCKET  GRAVITY",x,y-101,13,ICE);
+    center(won?"宇宙を飲み込んだ！":"ひとやすみ",x,y-69,24,WHITE);
     if(won){
         clearText();append("最終直径  ");measure(diam);
         center(buf,x,y-38,16,GOLD);
@@ -500,7 +537,26 @@ static void modal(void){
     }
 }
 static void hud(void){
-    if(!won&&!paused){guide();nav();}
+    if(!won&&!paused){
+        if(finale>0){
+            float y=height*.82f;
+            center(finale<2.65f?"宇宙を吸収中":"星々が、ひとつに",width*.5f,y,17,GOLD);
+            clearText();digits(n,1);append(" 粒");
+            center(buf,width*.5f,y+25,13,ICE);
+        }else{guide();nav();}
+    }
     top();
     if(won||paused)modal();
+}
+/* The browser owns the playback clock. Musical progression and all
+   settings belong to the same simulation as the SFX and pause button. */
+float score(int query){
+    if(query==1)return ((!started||paused)?1:0)|(mute?2:0)|(musicOff?4:0)|(won?8:0);
+    if(query==2)return session;
+    if(!stage)return home?.15f+.10f*sat(houseClock/5):.11f*sat(diam/120);
+    if(stage==1)return .28f+.07f*sat(diam/85);
+    if(stage==2)return .36f+.025f*district;
+    if(stage==3)return .52f;
+    if(stage==4)return .56f+.085f*(9-remaining)/9;
+    return .66f+.34f*deep/(BEACONS-1);
 }

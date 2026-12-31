@@ -1,4 +1,4 @@
-/* Pocket Gravity / From pencil lead to a sun.
+/* Pocket Gravity / From pencil lead to the cosmic web.
    All simulation, mesh building, input interpretation, UI and PCM are C. */
 #include "math3.h"
 #if defined(__wasm__)
@@ -16,9 +16,9 @@ typedef struct {
     int waiting;
     uint color;
 } Shard;
-/* All 130082 post-house fragments could coexist without blocking a
-   fracture. This is zero-initialised storage, only live slots are drawn. */
-#define MAX_SHARDS 131072
+/* Capacity also covers a stress run that fractures every outdoor and
+   cosmic target at once. Only live fragments touch the backing pages. */
+#define MAX_SHARDS 196608
 static Shard shards[MAX_SHARDS];
 static int n,eaten,won,mute,started,paused,closest,nextBig,active,advance;
 static double area,committed;
@@ -29,6 +29,8 @@ static int enough(Item *o){
 }
 static const char *flowName;
 static float combo;
+static int musicOff,session;
+static void geometry(void);
 /* Count successful manual captures, never individual grains or the
    cutaway's automatic rooms. The best belongs to this page instance. */
 static int chain,peak,record,newRecord;
@@ -37,7 +39,7 @@ static void chainBreak(void){
     if(home)return;
     chain=(n||grace>0)?chain+1:1;
     if(chain>peak)peak=chain;
-    grace=stage==4?2.7f:.62f;chainFlash=1;
+    grace=stage>=4?2.7f:.62f;chainFlash=1;
 }
 static struct {V start;float w;} peel[5];
 static float clock_s,play_s,finish_s,diam,cam,pulse,chime,notice,burst,warning,spinTime;
@@ -49,13 +51,16 @@ static float worldMetres(void){return stage==0?.01f:stage==1?1:1000;}
 static V aim;
 static int assisting;
 static float phase,tiltNow;
+#include "beyond.h"
 static float pull(void){
+    if(stage==5)return 146+.19f*min(670,forecast())+.079f*min(diam,690);
     return stage==0?.91f*diam+1.19f:stage==1?(.86f+.34f*ease((diam-23)/40))*diam+.12f:stage==2?diam*1.1f:stage==3?.67f*diam:.74f*diam+.38f*forecast();
 }
 static float cutaway(void){
     return ease(houseClock/1.25f)*(1-ease((houseClock-3.6f)/1.83f));
 }
 static float cameraGoal(void){
+    if(stage==5)return items[0].broken?3250+max(0,diam-430)*1.6f:2760+min(470,.83f*diam);
     if(home){
         float t=ease(houseClock/1.31f),out=ease((houseClock-3.6f)/2);
         return (1-t)*(16+5.85f*diam+6/(diam+.4f))+t*(1405+112*out);
@@ -142,6 +147,21 @@ static void shatter(int id){
     chainBreak();
     combo=sat(combo+((n||chain>1)?.32f:.1f));
     o->broken=1;burst=1;active=id;sfx(0);
+    if(stage==5){
+        for(int j=0;j<o->pieces;j++){
+            uint c;
+            V p=deepSample(o,beacon->kind,beacon->tint,beacon->accent,j,&c);
+            piece(o,p,c,17+13*rand01());
+            Shard *s=&shards[n-1];
+            s->edge=14+10*rand01();
+            s->ring=320+115*rand01();
+            float r=len(sub(p,player))/1600.f;
+            s->delay=.06f+.72f*r+.39f*rand01();
+            s->duration=(deep==BEACONS-1?3.24f:2.26f)+noise()*.19f;
+        }
+        if(deep==BEACONS-1)finale=.001f;
+        return;
+    }
     if(o->land){
         peel[id].start=toMap(unit(sub(nearest(o,player),globeCenter)));
         peel[id].w=0;
@@ -217,6 +237,9 @@ static void stream(float dt){
             float t=flight;
             float theta=TAU*(.84f*s->duration+.014f*s->spin)*t*(.62f+.38f*t);
             float r=max(s->ring,diam*1.33f);
+            /* Let the stream fan out across the newly visible sky.
+               It still has to reach the actual, unscaled horizon. */
+            if(stage==5)r=max(r,apparent()*(1.89f+.095f*s->spin));
             r+=(.84f*radius-r)*t*(.64f+.36f*t);
             float entry=ease(t*6);
             r=dot(d,s->radial)*(1-entry)+r*entry;
@@ -278,6 +301,7 @@ static void enter(int s){
 }
 void restart(void){
     n=won=eaten=paused=started=0;
+    deep=0;kmUnit=1;finale=0;session++;
     chain=peak=newRecord=0;grace=chainFlash=0;
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
     flowName=0;combo=0;committed=area=diam=1;
@@ -296,7 +320,7 @@ static void bounds(void){
         float base=6371+.47f*diam*ease((diam-1100)/3800);
         if(!items[earth].broken&&(size<base||size>15800))player=add(globeCenter,mul(unit(d),clamp(size,base,15800)));
         return;
-    }else{x=z=forecast()*7+70000;lo=-x;hi=x;}
+    }else if(stage==5){x=z=4400;lo=-4400;hi=4400;}else{x=z=forecast()*7+70000;lo=-x;hi=x;}
     player.x=clamp(player.x,-x,x);player.y=clamp(player.y,lo,hi);
     player.z=clamp(player.z,-z,stage==0?146:z);
 }
@@ -307,7 +331,7 @@ static V approach(V wish){
     if(closest<0||!canTake(&items[closest])||wish.y!=0||len(wish)<.05f)return wish;
     V d=sub(aim,player),flat=v(d.x,0,d.z);
     float h=len(flat),dist=len(d),r=pull();
-    if(stage==4){
+    if(stage>=4){
         /* Accept either a radar bearing or the visible screen direction.
            Steer through real space, including height. A vertical command
            bypasses this branch completely. */
@@ -336,6 +360,8 @@ static int swept(V start,V end,Item *o){
 static void step(float dt){
     if(paused)return;
     clock_s+=dt;spinTime+=dt*(1+.65f*pulse+.38f*combo+(n?.24f:0));
+    if(stage==5)deepSky+=(deep-deepSky)*dt*3.7f;
+    if(finale>0)finale+=dt;
     if(won){cam+=(cameraGoal()-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
     chainFlash=max(0,chainFlash-dt*2.35f);
     if(!home&&!n&&grace>0){
@@ -358,6 +384,7 @@ static void step(float dt){
     }else{
         float d=diam+.37f*(forecast()-diam);
         float speed=!stage?6.8f+1.93f*diam:stage==1?3+diam*1.97f:stage==2?d*2.75f+.1f:stage==3?d*1.7f:d*3.4f;
+        if(stage==5)speed=finale>0?0:deep<6?472:deep<17?428:395;
         wish=approach(wish);
         wish=mul(wish,speed/max(1,len(wish)));
         vel=add(vel,mul(sub(wish,vel),min(1,dt*13)));
@@ -409,7 +436,7 @@ static void step(float dt){
             if(!o->land&&dc-o->radius>best&&dc-o->radius>reach+len(sub(player,oldPos)))continue;
             V point=nearest(o,player);
             float dist=len(sub(point,player));
-            if((dist<=reach||((i==earth||stage==4)&&swept(oldPos,player,o)))&&n+o->pieces<=MAX_SHARDS){
+            if((dist<=reach||((i==earth||stage>=4)&&swept(oldPos,player,o)))&&n+o->pieces<=MAX_SHARDS){
                 shatter(i);changed=1;continue;
             }
             if(dist<best){best=dist;closest=i;aim=point;}
@@ -429,6 +456,8 @@ static void step(float dt){
                     if(district==5){enter(3);oldPos=player;}
                     else{district++;remaining=surfaceCount();previousGate=diam;}
                 }else if(stage==3&&items[earth].broken){enter(4);oldPos=player;}
+                else if(stage==4&&items[hub].broken){flyOut(0);oldPos=player;}
+                else if(stage==5&&items[0].broken&&deep+1<BEACONS){flyOut(deep+1);oldPos=player;}
             }
         }
     }
@@ -438,7 +467,7 @@ static void step(float dt){
         for(int i=0;i<street;i++)intact+=!items[i].broken;
         if(!intact){release();enter(1);grace=3;return;}
     }
-    if(stage==4&&items[hub].broken&&!n){
+    if(stage==5&&deep==BEACONS-1&&items[0].broken&&!n){
         newRecord=peak>record;
         if(newRecord)record=peak;
         won=1;finish_s=play_s;sfx(3);
@@ -447,18 +476,23 @@ static void step(float dt){
     /* Crossing the last coast can now happen at a much smaller actual
        diameter. Bound the relative zoom speed, not the player's travel. */
     float zoomSpeed=(cameraGoal()-cam)*rate;
+    if(stage==5){
+        /* Ease the lens continuously in the new units. Acceleration from
+           rest keeps tiny stars visible after a parsec-scale transition. */
+        zoomSpeed=(cameraGoal()-cam)*(.16f+3.85f*ease(phase/.82f));
+    }
     cam+=(stage==3?min(2.25f*cam,zoomSpeed):zoomSpeed)*dt;
-    float angle=stage==4?.48f:stage==3?.92f-.59f*ease((diam-1450)/4100):stage==2?.76f:stage==1?.63f+.13f*ease((diam-7)/35):.63f;
+    float angle=stage>=4?.48f:stage==3?.92f-.59f*ease((diam-1450)/4100):stage==2?.76f:stage==1?.63f+.13f*ease((diam-7)/35):.63f;
     if(home)angle-=.15f*cutaway();
     tiltNow+=(angle-tiltNow)*dt*(home?5:1.6f);
     V target=player;
     if(home)target=add(player,mul(sub(v(198,136,-26),player),cutaway()));
     if(stage==3&&!items[earth].broken)target=add(player,mul(sub(globeCenter,player),(.64f-.13f*ease((diam-1450)/4100))*ease(phase/3.4f)));
-    if(stage==4&&closest>=0){
+    if(stage>=4&&closest>=0){
         V look=sub(aim,player);
         target=add(target,mul(unit(look),min(.085f*cam,.24f*len(look))));
     }
-    focus=add(focus,mul(sub(target,focus),dt*(stage==4?11.5f:7.5f)));
+    focus=add(focus,mul(sub(target,focus),dt*(stage>=4?11.5f:7.5f)));
 }
 #include "render.h"
 #include "ui.h"

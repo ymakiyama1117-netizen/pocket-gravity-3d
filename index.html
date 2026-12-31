@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#090e28">
-<title>Pocket Gravity | 鉛筆から太陽まで</title>
+<title>Pocket Gravity | 鉛筆から宇宙の果てまで</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;touch-action:none}
@@ -14,9 +14,10 @@ p{text-align:center;position:absolute;top:40%;width:100%;font:16px system-ui}
 </style>
 <main>
 <canvas id="space"></canvas>
-<canvas id="hud" aria-label="ドラッグで移動し、上昇・下降で高さを調整。机の鉛筆から始めて太陽を吸い込もう。"></canvas>
+<canvas id="hud" aria-label="ドラッグで移動し、上昇・下降で高さを調整。机の鉛筆から始めて宇宙を吸い込もう。"></canvas>
 <p>POCKET GRAVITY…</p>
 </main>
+<script src="audio.js?v=7"></script>
 <script>
 'use strict';
 (async()=>{
@@ -24,7 +25,7 @@ const screen=document.querySelector('#space'),pad=document.querySelector('#hud')
 const g=screen.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:false}),ctx=pad.getContext('2d')
 if(!g)throw Error('WebGL')
 const dec=new TextDecoder(),quad=g.createBuffer(),mesh=g.createBuffer()
-let sky,hole,blocks,app,mem,w,h,dpr,ux,uy,r,ac,next=0,chunk=[],dynamic
+let music,far,sky,hole,blocks,app,mem,w,h,dpr,ux,uy,r,ac,next=0,chunk=[],dynamic
 const fixed=g.createBuffer()
 function str(p){return dec.decode(mem.subarray(p,mem.indexOf(0,p)))}
 function program(v,f,lib){
@@ -79,7 +80,7 @@ const env={
  },
  begin(t,focus,x,y,radius,dist,px,py,pz,heat,tilt,stage,mask,gone,time,peel,axes){
   ctx.clearRect(0,0,w,h)
-  dynamic=false
+  dynamic=false;far=stage===5
   g.viewport(0,0,screen.width,screen.height)
   g.clear(g.DEPTH_BUFFER_BIT);g.disable(g.BLEND)
   ux=x*dpr;uy=y*dpr;r=radius*dpr
@@ -102,7 +103,7 @@ const env={
   g.enable(g.BLEND);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL)
   g.useProgram(blocks.id)
   g.uniform4fv(blocks['peel[0]'],new Float32Array(mem.buffer,peel,20))
-  g.uniform1f(blocks.ortho,stage===4?1:0)
+  g.uniform1f(blocks.ortho,stage>=4?1:0)
   g.uniform1f(blocks.cut,1e15)
   g.uniform3f(blocks.proj,2*focus/w,2*focus/h,dist)
   g.uniform3f(blocks.base,px,py,pz);g.uniform2f(blocks.tilt,tilt,Math.sqrt(1-tilt*tilt))
@@ -111,9 +112,9 @@ const env={
  },
  display(start,count,cut){
   if(cut<1e10)g.uniform1f(blocks.cut,cut)
-  if(count<0)g.depthMask(false)
+  if(count<0){g.depthMask(false);if(far)g.blendFunc(g.SRC_ALPHA,g.ONE)}
   g.drawArrays(g.TRIANGLES,start,Math.abs(count))
-  if(count<0)g.depthMask(true)
+  if(count<0){g.depthMask(true);if(far)g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA)}
   if(cut<1e10)g.uniform1f(blocks.cut,1e15)
  },
  mesh(p,count,mode,offset){
@@ -155,7 +156,7 @@ const env={
   ink(c,a,b)
  }
 }
-const file=await fetch('journey.wasm?v=6.1')
+const file=await fetch('journey.wasm?v=7')
 if(!file.ok)throw Error(file.status)
 app=(await WebAssembly.instantiate(await file.arrayBuffer(),{env})).instance.exports
 mem=new Uint8Array(app.memory.buffer)
@@ -178,7 +179,7 @@ function queue(){
 }
 function activate(){
  try{
-  if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();setInterval(queue,24)}
+  if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();setInterval(queue,24);music=orbitMusic(ac,app)}
   if(ac.state!=='running')ac.resume()
  }catch{}
 }
@@ -204,7 +205,7 @@ screen.addEventListener('webglcontextlost',e=>{e.preventDefault()})
 screen.addEventListener('webglcontextrestored',()=>location.reload())
 document.querySelector('p').remove()
 let then=performance.now()
-function run(now){app.frame((now-then)*.001);then=now;requestAnimationFrame(run)}
+function run(now){app.frame((now-then)*.001);if(music)music();then=now;requestAnimationFrame(run)}
 requestAnimationFrame(run)
 })().catch(e=>{
  document.querySelector('p').textContent='読み込めませんでした。WebGL対応ブラウザでURLを開いてください。'
