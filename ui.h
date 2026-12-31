@@ -237,6 +237,7 @@ static void top(void){
     if(musicOff||mute)line(x+39,72,x+57,92,GOLD,1,2.3f);
 
     float left=wide?21:12,t=wide?18:12,w=min(wide?326:278,width-left-108);
+    if(stage==5&&width>620&&height<505)w=min(252,w);
     float split=left+w*.45f,r=left+w-14,a=split+14;
     panel(left,t,w,70,17,INK,.86f,0);
     panel(left,t,w,70,17,WHITE,.23f,1);
@@ -333,6 +334,12 @@ static void bearing(float x,float y,float u,float w,float size,uint col){
     tri(tipX,tipY,baseX+.717f*size*w,baseY-.717f*size*u,
         baseX-.717f*size*w,baseY+.717f*size*u,col,1,0);
 }
+static float navX(void){
+    /* Wide, short screens leave space beside the altitude buttons,
+       but the centre of their lower third is still part of the orbit. */
+    if(stage==5&&width>620&&height<505)return bx-(touch?128:159);
+    return width/2+(width<480?17:0);
+}
 static void nav(void){
     if(home){
         panel(width*.5f-89,height-65,178,34,17,INK,.84f,0);
@@ -400,7 +407,7 @@ static void nav(void){
             center(j?"Q":"E",x-44,y,12,WHITE);
         }
     }
-    float cx=width/2+(width<480?17:0),yy=height-37;
+    float cx=navX(),yy=height-37;
     clearText();
     if(stage==3){
         append("地表から  ");
@@ -496,7 +503,7 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
         float bottomEdge=height-34;
         if(sx-pad<mx+71)bottomEdge=min(bottomEdge,my-(wide?100:95));
         if(sx+pad>bx-(wide?65:39))bottomEdge=min(bottomEdge,by-67);
-        if(ab(sx-width*.5f)<pad+145){
+        if(stage==5&&width>620&&height<505?ab(sx-navX())<pad+112:ab(sx-width*.5f)<pad+145){
             float margin=!started?(width<495&&height>=490?212:132):n?124:89;
             bottomEdge=min(bottomEdge,height-margin);
         }
@@ -552,7 +559,7 @@ static void guide(void){
                 arc(u*scale,w*scale,rad*scale,a-.34f,a+.34f,ICE,.99f,1.8f*scale);
             }
         }
-        float cx=width/2+(width<480?17:0),cy=height-109;
+        float cx=navX(),cy=height-109;
         float pad=min(77,min(cx-mx-57,bx-cx-33));
         if(pad>45&&height>370){
             panel(cx-pad,cy-12,pad*2,24,12,INK,.83f,0);

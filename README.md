@@ -1,6 +1,6 @@
 # Pocket Gravity ｜ 鉛筆から宇宙の果てまで
 
-[スマホ・PCのブラウザで遊ぶ](https://ymakiyama1117-netizen.github.io/pocket-gravity-3d/?v=7.2)
+[スマホ・PCのブラウザで遊ぶ](https://ymakiyama1117-netizen.github.io/pocket-gravity-3d/?v=7.2.1)
 
 リビングの机に現れた、直径1 cmのブラックホール。最初は少し奥にある黄色い鉛筆に近づいてみてください。鉛筆が砕けると、木や芯や金具の破片が渦を巻き、中心に入った分だけ直径が増えます。破片は移動中も追いかけてきます。
 
