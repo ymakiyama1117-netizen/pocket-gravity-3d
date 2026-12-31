@@ -3,25 +3,33 @@
 static const char screen_vs[]="attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
 static const char material_vs[]=
 "attribute vec3 a;attribute vec4 b;attribute vec2 d;attribute vec3 norm;"
-"uniform vec3 proj,base;uniform vec2 tilt;uniform float ortho;"
+"uniform vec3 proj,base;uniform vec2 tilt;uniform float ortho,cut;"
 "varying highp float worldZ;varying lowp vec4 tint;varying mediump vec2 uv;varying mediump vec3 N,coord,ray;"
 "void main(){"
 " vec3 rel=(a-base)/proj.z;"
-" if(b.a>.0804&&b.a<.1275){"
-"   vec2 offset=a.yz-norm.xy;"
-"   vec2 local=vec2(dot(offset,vec2(.8772685,-.48)),dot(offset,vec2(.48,.8772685)));"
-"   rel.yz+=(local.x*vec2(tilt.y,-tilt.x)+local.y*tilt-offset)/proj.z;"
+" N=norm;"
+/* Deep space uses the otherwise idle cutaway uniform for each body's
+   emergence factor. Keep static vertex buffers and the original pivot. */
+" if(b.a>.0764){"
+"   float grow=min(1.,cut);"
+"   if(b.a>.0804&&b.a<.1275){"
+"     vec3 offset=a-norm;"
+"     vec2 local=vec2(dot(offset.yz,vec2(.8772685,-.48)),dot(offset.yz,vec2(.48,.8772685)));"
+"     rel=(norm-base+grow*vec3(offset.x,local.x*vec2(tilt.y,-tilt.x)+local.y*tilt))/proj.z;"
+"     N=vec3(0.,0.,1.);"
+"   }else{rel+=norm*((grow-1.)/proj.z);N=normalize(norm);}"
 " }"
 " float z=1.-dot(tilt,rel.yz);"
 " worldZ=a.z;"
 " gl_Position=vec4(rel.x*proj.x,dot(rel.yz,vec2(tilt.y,-tilt.x))*proj.y,mix(z-.016,(z-1.)*.125,ortho),mix(z,1.,ortho));"
-" tint=b;uv=d;N=norm;coord=b.a<.007?a:rel;"
+" tint=b;uv=d;coord=b.a<.007?a:rel;"
 " ray=vec3(0.,tilt)-rel*(1.-ortho);}";
 static const char material_fs[]=
 "varying highp float worldZ;varying lowp vec4 tint;varying mediump vec2 uv;varying mediump vec3 N,coord,ray;"
 "uniform vec2 tilt;uniform float t,cut;"
+"vec3 exoplanet(vec3 n,vec3 c,float kind){" DEEP_TEXT(EXO_PAINT) "}"
 "void main(){"
-" if(worldZ>cut)discard;"
+" if(tint.a<.0764&&worldZ>cut)discard;"
 " float mat=floor(tint.a*255.+.5);"
 " vec3 n=normalize(N),view=normalize(ray);"
 " vec3 light=normalize(vec3(-.45,.80,.39));"
@@ -60,7 +68,7 @@ static Vertex buf3[BATCH];
 static int nv,all,mode;
 static float ss,cc;
 extern void gpu(const char*,const char*,const char*,const char*,const char*,const char*,unsigned char*);
-extern void begin(float t,float fx,float x,float y,float radius,float dist,float px,float py,float pz,float heat,float tilt,int stage,int sunk,float fade,float time,void *peeling,V *axes);
+extern void begin(float t,float fx,float x,float y,float radius,float dist,float px,float py,float pz,float heat,float tilt,int stage,int sunk,float fade,float time,void *peeling,V *axes,int hideHUD);
 extern void mesh(Vertex*,int count,int mode,int offset);
 extern void display(int start,int count,float cut);
 extern void horizon(void);
@@ -275,9 +283,12 @@ static void render(void){
     ss=tiltNow;
     cc=__builtin_sqrtf(1-ss*ss);
     V h=project(player);
-    float end=ease((finale-3.15f)/1.28f);
-    float skyTime=stage==5?(finale?25+finale:5+deepSky):stage==4?phase:0;
-    begin(spinTime,focal,h.x,H-h.y,h.z*apparent()*.5f*(1+end*1.15f),cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,skyTime,clock_s,peel,atlasAxes);
+    /* The last expansion covers even the far corners on a tall phone.
+       Only the Laniakea grains pay mass. The final lens is cinematic. */
+    float end=sat(blackTime/3.04f);
+    float aperture=h.z*apparent()*.5f+.66f*__builtin_sqrtf(W*W+H*H)*end*end;
+    float skyTime=stage==5?(blackTime?25+blackTime:5+deepSky):stage==4?phase:0;
+    begin(spinTime,focal,h.x,H-h.y,aperture,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,skyTime,clock_s,peel,atlasAxes,finale>0&&!paused&&!won);
     int glow[sizeof satellites/sizeof satellites[0]],glows=0;
     for(int i=0;i<total;i++){
         Item *o=&items[i];
@@ -289,9 +300,11 @@ static void render(void){
         if(stage==1&&i>=shore&&cam<22&&H<W&&ab(player.x)<17&&ab(player.z)<17)continue;
         if(stage==2&&i>=shore&&len(sub(player,o->pos))-o->radius>cam*2.7f)continue;
         V a=sub(o->pos,focus);
-        float d=stage==4?cam:cam-ss*a.y-cc*a.z,r=o->radius;
+        float grow=stage==5?emerge(i):1;
+        if(grow<=.004f)continue;
+        float d=stage==4?cam:cam-ss*a.y-cc*a.z,r=o->radius*grow;
         if(stage==4&&ab(ss*a.y+cc*a.z)>cam*7+r)continue;
-        if(stage==5&&i&&(finale>0||d<max(cam*.51f,r*5.5f)||r>diam*1.16f||d>cam*2.55f))continue;
+        if(stage==5&&i&&(d<max(cam*.51f,r*5.5f)||r>diam*1.16f||d>cam*2.55f))continue;
         if(d+r<0||(stage!=5&&d-r>cam*7)||r*focal/max(.001f,d)<.65f)continue;
         if(ab(a.x)-r>(d+r)*W*.5f/focal||ab(cc*a.y-ss*a.z)-r>(d+r)*H*.5f/focal)continue;
         float cut=1e15f;
@@ -299,6 +312,11 @@ static void render(void){
            Move the cutaway plane with the camera while pulling back. */
         if(!stage&&i>=upstairs&&i<street)cut=-261+.72f*(cam-535);
         if(stage==5){
+            if(grow<1)cut=grow;
+            if(i&&satellites[i].type>=5){
+                display(o->first,o->verts,cut);
+                continue;
+            }
             /* Stars begin with one corona quad. Draw the opaque photospheres first
                so that a nearby halo cannot cut a hole into a more distant star. */
             if(!(i?satellites[i].type:beacon->kind))display(o->first+6,o->verts-6,cut);
@@ -307,7 +325,8 @@ static void render(void){
     }
     for(int k=0;k<glows;k++){
         int i=glow[k]; Item *o=&items[i];
-        display(o->first,(i?satellites[i].type:beacon->kind)?-o->verts:-6,1e15f);
+        float grow=emerge(i);
+        display(o->first,(i?satellites[i].type:beacon->kind)?-o->verts:-6,grow<1?grow:1e15f);
     }
     /* Translucent contact shadows require a complete opaque depth buffer. */
     if(stage<2)for(int i=0;i<total;i++){

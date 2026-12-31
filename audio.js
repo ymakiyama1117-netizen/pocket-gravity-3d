@@ -36,7 +36,7 @@ function orbitMusic(ac,app){
   }
   return a
  }
- let buffer,glints,sources=[],start=0,offset=0,last=-2,flags=-1,session=-1
+ let tail=1,buffer,glints,sources=[],start=0,offset=0,last=-2,flags=-1,session=-1
  const ramp=(param,x,t,tau)=>param.setTargetAtTime(x,t,tau)
  function update(){
   if(!buffer)return
@@ -59,7 +59,9 @@ function orbitMusic(ac,app){
     node.connect(dest);node.start(start,head+offset);sources.push(node)
    }
   }
-  if(f!==flags||reset)ramp(out.gain,f&7?0:f&8?.085:1,t,f&7?.007:f&8?1.6:.12)
+  const level=app.score(3)
+  if(f!==flags||reset||level!==tail)ramp(out.gain,f&7?0:level,t,f&7?.007:level<1?.042:.12)
+  tail=level
   flags=f
   if(!reset&&Math.abs(p-last)<.005)return
   last=p
@@ -73,7 +75,7 @@ function orbitMusic(ac,app){
   ramp(stars.gain,.090*space,t,slew)
   ramp(wet.gain,.015+.045*town+.18*bloom+.11*space,t,slew)
  }
- fetch('orbit.mp3?v=7.1').then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer()})
+ fetch('orbit.mp3?v=7.2').then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer()})
   .then(a=>ac.decodeAudioData(a)).then(b=>{glints=shimmer(b);buffer=b;update()})
   .catch(()=>console.warn('BGM unavailable'))
  return update

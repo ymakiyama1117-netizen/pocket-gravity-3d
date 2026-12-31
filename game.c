@@ -24,11 +24,7 @@ static int n,eaten,won,mute,started,paused,closest,nextBig,active,advance;
 static double area,committed;
 static float diam;
 static float forecast(void){return __builtin_sqrtf((float)committed);}
-static int enough(Item *o){
-    if(stage==5)return (o==items?diam:min(forecast(),diam*1.55f))>=o->gate;
-    if(stage==2&&o==&items[terrain[district]])return 1;
-    return forecast()>=o->gate;
-}
+static void release(void);
 static const char *flowName;
 static float combo;
 static int musicOff,session;
@@ -54,6 +50,11 @@ static V aim;
 static int assisting;
 static float phase,tiltNow;
 #include "beyond.h"
+static int enough(Item *o){
+    if(stage==5)return (o==items||(deep<3&&satellites[o-items].exo<0)?diam:min(forecast(),diam*1.55f))>=o->gate;
+    if(stage==2&&o==&items[terrain[district]])return 1;
+    return forecast()>=o->gate;
+}
 static float pull(void){
     if(stage==5)return (diam>=items[0].gate?.92f:.66f)*diam+.089f*min(forecast(),1.55f*diam);
     return stage==0?.91f*diam+1.19f:stage==1?(.86f+.34f*ease((diam-23)/40))*diam+.12f:stage==2?diam*1.1f:stage==3?.67f*diam:.74f*diam+.38f*forecast();
@@ -150,7 +151,7 @@ static void shatter(int id){
     combo=sat(combo+((n||chain>1)?.32f:.1f));
     o->broken=1;burst=1;active=id;sfx(0);
     if(stage==5){
-        if(id){sideTaken++;sideHere++;}
+        if(id){sideTaken++;sideHere++;if(satellites[id].exo>=0)planetsTaken++;}
         for(int j=0;j<o->pieces;j++){
             uint c;
             V p=id?companionSample(o,satellites[id],j,&c):deepSample(o,beacon->kind,beacon->tint,beacon->accent,j,&c);
@@ -168,9 +169,16 @@ static void shatter(int id){
             s->ring=320+115*rand01();
             float r=len(sub(p,player))/1600.f;
             s->delay=.06f+.72f*r+.39f*rand01();
-            s->duration=(deep==BEACONS-1?3.24f:2.26f)+noise()*.19f;
+            s->duration=2.26f+noise()*.19f;
         }
-        if(!id&&deep==BEACONS-1)finale=.001f;
+        if(!id&&deep==BEACONS-1){
+            /* No next destination. Actual arrivals from the last structure
+               drive the final expansion without extra travel or a bonus. */
+            /* Count all earlier debris as already paid for this threshold.
+               Thus at least 20% of Laniakea itself must have arrived. */
+            finale=.001f;endGate=committed-.8*(double)o->gain*o->gain;
+            vel=v(0,0,0);release();
+        }
         return;
     }
     if(o->land){
@@ -279,7 +287,6 @@ static void stream(float dt){
     }
 }
 static V controls(void);
-static void release(void);
 static void geometry(void);
 static void enter(int s){
     if(!s){
@@ -312,7 +319,7 @@ static void enter(int s){
 }
 void restart(void){
     n=won=eaten=paused=started=0;
-    deep=sideHere=sideTaken=deepOpen=0;kmUnit=1;finale=deepUnlockAge=0;session++;
+    deep=sideHere=sideTaken=deepOpen=0;kmUnit=1;finale=deepUnlockAge=blackTime=framing=0;planetsTaken=0;echoName=0;session++;
     chain=peak=newRecord=0;grace=chainFlash=0;
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
     flowName=0;combo=0;committed=area=diam=1;
@@ -398,7 +405,7 @@ static int swept(V start,V end,Item *o){
 static void step(float dt){
     if(paused)return;
     clock_s+=dt;spinTime+=dt*(1+.65f*pulse+.38f*combo+(n?.24f:0));
-    if(stage==5)deepSky+=(deep-deepSky)*dt*3.7f;
+    if(stage==5)deepSky+=((finale?20:skyIndex())-deepSky)*dt*1.8f;
     if(finale>0)finale+=dt;
     if(won){cam+=(cameraGoal()-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
     chainFlash=max(0,chainFlash-dt*2.35f);
@@ -518,25 +525,35 @@ static void step(float dt){
         for(int i=0;i<street;i++)intact+=!items[i].broken;
         if(!intact){release();enter(1);grace=3;return;}
     }
-    if(stage==5&&deep==BEACONS-1&&items[0].broken&&!n){
+    if(finale>0&&area>=endGate){
+        if(blackTime==0)sfx(3);
+        blackTime+=dt;
+    }
+    if(blackTime>=4.21f&&!n&&!won){
         newRecord=peak>record;
         if(newRecord)record=peak;
-        won=1;finish_s=play_s;sfx(3);
+        won=1;finish_s=play_s;
     }
     float rate=stage==3?.83f:stage==2?1.58f:3.3f;
     /* Crossing the last coast can now happen at a much smaller actual
        diameter. Bound the relative zoom speed, not the player's travel. */
     float zoomSpeed=(cameraGoal()-cam)*rate;
     if(stage==5){
-        zoomSpeed=(cameraGoal()-cam)*8.1f;
+        /* Keep the lens where the previous body was shattered. Let the
+           growing horizon occupy more of the screen before following it. */
+        float settle=ease((phase-.85f)/1.49f);
+        float growth=ease((diam/entryDiameter-1.03f)/.95f);
+        float open=ease((phase-.17f)/.92f)*growth;
+        zoomSpeed=(cameraGoal()-cam)*(.15f+3.91f*settle+.42f*open);
+        if(zoomSpeed<0)zoomSpeed*=ease(phase/1.17f);
     }
     cam+=(stage==3?min(2.25f*cam,zoomSpeed):zoomSpeed)*dt;
-    if(stage==5)cam=max(cam,diam*7.48f);
+    if(stage==5)cam=max(cam,diam*(5.05f+2.33f*ease((phase-1.52f)/1.51f)));
     float angle=stage>=4?.48f:stage==3?.92f-.59f*ease((diam-1450)/4100):stage==2?.76f:stage==1?.63f+.13f*ease((diam-7)/35):.63f;
     if(home)angle-=.15f*cutaway();
     float side=stage==5&&sn(beacon->bearing)>0?1:-1;
     if(stage==5)angle=finale>0?tiltNow:deepPitch(cam,side);
-    tiltNow+=(angle-tiltNow)*dt*(stage==5?7.7f:home?5:1.6f);
+    tiltNow+=(angle-tiltNow)*dt*(stage==5?(1.15f+3.6f*ease(phase/1.24f)):home?5:1.6f);
     V target=player;
     if(home)target=add(player,mul(sub(v(198,136,-26),player),cutaway()));
     if(stage==3&&!items[earth].broken)target=add(player,mul(sub(globeCenter,player),(.64f-.13f*ease((diam-1450)/4100))*ease(phase/3.4f)));
@@ -546,7 +563,8 @@ static void step(float dt){
     }
     if(stage==5){
         V down=v(0,-__builtin_sqrtf(1-tiltNow*tiltNow),tiltNow);
-        target=add(player,mul(down,side*cam*.148f*(1-ease(finale/1.5f))));
+        framing+=((finale?0:side)-framing)*dt*(finale?3.2f:.84f+2.74f*ease(phase/1.12f));
+        target=add(player,mul(down,framing*cam*.148f));
     }
     focus=add(focus,mul(sub(target,focus),dt*(stage>=4?11.5f:7.5f)));
 }

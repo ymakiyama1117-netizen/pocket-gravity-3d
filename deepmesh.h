@@ -17,17 +17,22 @@ static V deepSlant(V p,float c){
 }
 /* Tilt the body into the orthographic camera's coordinate frame. */
 static V deepAxis(V p){return v(p.x,.8772685f*p.y+.48f*p.z,-.48f*p.y+.8772685f*p.z);}
+static V deepPoint(Item *o,V local){
+    float radius=o->radius;
+    if(o->broken)radius*=emerge((int)(o-items));
+    return add(o->pos,mul(local,radius));
+}
 static V deepAt(Item *o,V p){
     V q=deepAxis(p);
     if(o->broken){
         float s=tiltNow,c=__builtin_sqrtf(1-s*s);
         q=v(p.x,c*p.y+s*p.z,-s*p.y+c*p.z);
     }
-    return add(o->pos,mul(q,o->radius));
+    return deepPoint(o,q);
 }
 /* Unlit gas has no surface normal. Store its local pivot there so the
    vertex shader can follow camera pitch without re-uploading a mesh. */
-static V deepPivot(Item *o){return v(o->pos.y,o->pos.z,1);}
+static V deepPivot(Item *o){return o->pos;}
 static void deepQuad(Item *o,V p,V right,V up,uint c){
     V a=deepAt(o,p),u=mul(deepAxis(right),o->radius),w=mul(deepAxis(up),o->radius);
     flat(sub(sub(a,u),w),sub(add(a,u),w),add(add(a,u),w),add(sub(a,u),w),deepPivot(o),c);
@@ -36,17 +41,24 @@ static void deepRay(Item *o,V p,V q,float width,uint color){
     V u=sub(q,p),w=unit(v(-u.y,u.x,0));
     deepQuad(o,mul(add(p,q),.5f),add(mul(u,.58f),mul(unit(u),width*.35f)),mul(w,width),color);
 }
-static V deepLoop(int id,float t,float phase){
-    float a=id*2.39996f+phase,seed=deepRand(id+771);
-    float spread=.035f+.103f*deepRand(id+87);
-    float h=(.045f+.23f*seed*seed)*sn(PI*t);
+static int loopCount(uint col){return (col&255)>(col>>16)?10:(col&255)<36?22:15;}
+static V deepLoop(int id,float t,uint col){
+    /* Blue-white stars have short, clean arches. Red supergiants have
+       flaring clusters of turbulent plumes rooted in broad granules. */
+    float heat=(col&255)/255.f,flare=1-heat;
+    uint key=col+id*17;
+    float a=(id/2)*2.39996f+6*deepRand(col)+.36f*deepRand(key+3);
+    float seed=deepRand(key+771),spread=.025f+(.054f+.115f*flare)*deepRand(key+87);
+    float h=(.045f+(.064f+.24f*flare)*seed*seed)*sn(PI*t);
     float b=TAU*t+id;
-    return deepTurn(v(.975f+h*(1+.07f*sn(3*b)),spread*cs(PI*t)+h*(.38f*sn(a)+.11f*sn(b)),
+    return deepTurn(v(.975f+h*(1+(.035f+.13f*flare)*sn(3*b)),
+                      spread*cs(PI*t)+h*(.43f*sn(a)+.21f*flare*sn(b)),
                       .18f*sn(3*a)+.21f*h*cs(b)),a);
 }
 static uint deepHeat(V normal,uint col){
     V c=deepRGB(col);
-    float x=normal.x+c.z*.82f/255,y=normal.y+c.y*.76f/255,z=normal.z+c.x*.89f/255;
+    float cells=.59f+.83f*c.z/255;
+    float x=normal.x*cells+c.z*.82f/255,y=normal.y*cells+c.y*.76f/255,z=normal.z*cells+c.x*.89f/255;
     /* Evaluate the photosphere field from the material shader. */
 #define sin sn
     DEEP_SURFACE
@@ -55,29 +67,32 @@ static uint deepHeat(V normal,uint col){
     hot=atlasMix(hot,v(255,255,255),.78f*ease((f-.55f)/.63f));
     return color24(v(min(hot.x,255),min(hot.y,255),min(hot.z,255)));
 }
-static void deepStar(Item *o,uint col,uint accent){
-    /* Corona behind an opaque sphere, followed by arching magnetic loops. */
-    deepQuad(o,v(0,0,0),v(1.56f,0,0),v(0,1.56f,0),0x15000000|col);
+/* Keep the radial offset as the normal for inexpensive GPU scaling. */
+static void deepBall(Item *o,int rings,uint material){
     V prev[57];
-    for(int i=0;i<=28;i++){
-        float a=PI*(i/28.f-.5f);
+    for(int i=0;i<=rings;i++){
+        float a=PI*((float)i/rings-.5f);
         V q=v(0,0,0),old=q;
-        for(int j=0;j<=56;j++){
-            float t=TAU*j/56;
-            V p=unit(v(cs(a)*sn(t),sn(a),cs(a)*cs(t)));
-            if(i&&j)quad(add(o->pos,mul(old,o->radius)),add(o->pos,mul(prev[j],o->radius)),
-                         add(o->pos,mul(p,o->radius)),add(o->pos,mul(q,o->radius)),
-                         old,prev[j],p,q,col|0x14000000);
+        for(int j=0;j<=2*rings;j++){
+            float t=PI*j/rings;
+            V p=mul(unit(v(cs(a)*sn(t),sn(a),cs(a)*cs(t))),o->radius);
+            if(i&&j)quad(add(o->pos,old),add(o->pos,prev[j]),add(o->pos,p),add(o->pos,q),
+                         old,prev[j],p,q,material);
             if(i)old=prev[j];
             prev[j]=q=p;
         }
     }
-    for(int k=0;k<18;k++){
-        float phase=deepRand(col)*TAU;
-        V p=deepLoop(k,0,phase);
+}
+static void deepStar(Item *o,uint col,uint accent){
+    /* Corona behind an opaque sphere, followed by arching magnetic loops. */
+    deepQuad(o,v(0,0,0),v(1.56f,0,0),v(0,1.56f,0),0x15000000|col);
+    deepBall(o,28,col|0x14000000);
+    for(int k=0;k<loopCount(col);k++){
+        V p=deepLoop(k,0,col);
         for(int j=1;j<=23;j++){
-            V q=deepLoop(k,j/23.f,phase);
-            deepRay(o,p,q,.015f+.032f*deepRand(k+13),0x16000000|deepMix(col,accent,.48f));
+            V q=deepLoop(k,j/23.f,col);
+            float r=.018f+(.052f-.035f*(col&255)/255.f)*deepRand(col+k+13);
+            deepRay(o,p,q,r,0x16000000|deepMix(col,accent,.48f));
             p=q;
         }
     }
@@ -351,28 +366,61 @@ static V deepSample(Item *o,int kind,uint col,uint accent,int j,uint *color){
     if(!kind){
         if(j%25==0){
             *color=deepMix(col,accent,.48f);
-            return deepAt(o,deepLoop((j/25)%18,deepRand(j+61),deepRand(col)*TAU));
+            return deepAt(o,deepLoop((j/25)%loopCount(col),deepRand(j+61),col));
         }
         float h=deepRand(j+213)*2-1,a=TAU*deepRand(j+103);
         float r=__builtin_sqrtf(1-h*h);
         V d=unit(v(r*sn(a),h,r*cs(a)));
         *color=deepHeat(d,col);
-        return add(o->pos,mul(d,o->radius));
+        return deepPoint(o,d);
     }
     DeepMark m=deepMark(kind,col,accent,j);
     *color=m.rgb;
     return deepAt(o,m.mat==25?atlasMix(m.p,m.q,deepRand(j+479)):m.p);
 }
 
+static uint exoTint(Companion style){
+    /* Adjacent catalogue entries often cycle through the same four types.
+       An eleven-colour sequence avoids locking a type to one or two hues. */
+    static const uint palette[4][11]={
+        {0xd98953,0xb6b2ae,0x8198ae,0xb75144,0xffc982,0xbb93ac,0xd26838,0x89b8ba,0xa3978c,0xc7bc8b,0xe1c7b0},
+        {0xfb6021,0x3ad6bd,0xf4be69,0x8b8ae3,0xe58c4d,0x55baff,0xce4f45,0x62c1a4,0xae87ce,0xec9363,0x5dcfde},
+        {0x32cad7,0x6582f5,0x76edd4,0xb493f8,0x96e4fb,0x37b5a9,0x629fec,0xdba9da,0x88f0f6,0x4dbce8,0x9481ec},
+        {0xffaa47,0xa08bcf,0xf1c697,0xe66443,0x68a6e1,0xffcf83,0xc67d69,0x86c7ba,0xe4869c,0xed9b55,0xc8aeea}
+    };
+    const uint *p=palette[style.type-5];
+    uint id=(uint)style.exo;
+    return deepMix(p[(id/4)%11],p[(id/4+6)%11],.22f*deepRand(id+952));
+}
+#define vec3 V
+#define clip sat
+#define abs ab
+#define dye atlasMix
+#define rgb(r,g,b) mul(v(r,g,b),1.f/255.f)
+#define sin sn
+static V exoPaint(V n,V c,float kind){EXO_PAINT}
+#undef sin
+#undef rgb
+#undef dye
+#undef abs
+#undef clip
+#undef vec3
 /* Small satellites share a low-cost point distribution with their own
    fragments. One little disk uses fewer vertices than a hundred stars. */
 static V companionSample(Item *o,Companion style,int j,uint *color){
+    if(!style.type&&deep<3)return deepSample(o,0,style.tint,style.accent,j,color);
     uint key=style.tint+61u*(uint)(o-items)+13u*j;
     float a=deepRand(key),b=deepRand(key+1),h=deepRand(key+2);
     float angle=a*TAU;
     V p;
     *color=deepMix(style.tint,style.accent,b*b);
-    if(!style.type){
+    if(style.type>=5){
+        float y=h*2-1,r=__builtin_sqrtf(1-y*y);
+        p=v(r*cs(angle),y,r*sn(angle));
+        V tint=mul(deepRGB(exoTint(style)),1.f/255.f);
+        *color=color24(mul(exoPaint(p,tint,style.type),255));
+        return deepPoint(o,p);
+    }else if(!style.type){
         float h2=h*2-1,r=__builtin_sqrtf(1-h2*h2);
         p=v(r*cs(angle),r*sn(angle),h2);
         *color=deepMix(style.tint,0xffffff,.38f*h);
@@ -392,21 +440,14 @@ static V companionSample(Item *o,Companion style,int j,uint *color){
     return deepAt(o,p);
 }
 static void companionMesh(Item *o,Companion style){
+    if(!style.type&&deep<3){deepStar(o,style.tint,style.accent);return;}
+    if(style.type>=5){
+        deepBall(o,10,exoTint(style)|((uint)(style.type+29)<<24));
+        return;
+    }
     if(!style.type){
         deepQuad(o,v(0,0,0),v(1.57f,0,0),v(0,1.57f,0),0x15000000|style.tint);
-        V prev[15];
-        for(int i=0;i<=7;i++){
-            float a=PI*(i/7.f-.5f);V q={0},old={0};
-            for(int j=0;j<=14;j++){
-                float t=TAU*j/14;
-                V p=v(cs(a)*sn(t),sn(a),cs(a)*cs(t));
-                if(i&&j)quad(add(o->pos,mul(old,o->radius)),add(o->pos,mul(prev[j],o->radius)),
-                             add(o->pos,mul(p,o->radius)),add(o->pos,mul(q,o->radius)),
-                             old,prev[j],p,q,style.tint|0x21000000);
-                if(i)old=prev[j];
-                prev[j]=q=p;
-            }
-        }
+        deepBall(o,7,style.tint|0x21000000);
         return;
     }
     V zero=v(0,0,0);

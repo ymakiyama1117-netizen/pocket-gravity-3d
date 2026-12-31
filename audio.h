@@ -104,7 +104,7 @@ float *audio(float rate){
             fxSmooth += min(1,8500.f*dt)*(fxLow-fxSmooth);
             mix += (.136f-.022f*fxChain)*fxAir*fxSmooth;
         }
-        fxBuffer[j] = mix/(1.f+1.8f*ab(mix));
+        fxBuffer[j] = (1-ease((blackTime-.68f)/1.91f))*mix/(1.f+1.8f*ab(mix));
     }
     return fxBuffer;
 }
