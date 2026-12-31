@@ -444,7 +444,10 @@ static void step(float dt){
         won=1;finish_s=play_s;sfx(3);
     }
     float rate=stage==3?.83f:stage==2?1.58f:3.3f;
-    cam+=(cameraGoal()-cam)*dt*rate;
+    /* Crossing the last coast can now happen at a much smaller actual
+       diameter. Bound the relative zoom speed, not the player's travel. */
+    float zoomSpeed=(cameraGoal()-cam)*rate;
+    cam+=(stage==3?min(2.25f*cam,zoomSpeed):zoomSpeed)*dt;
     float angle=stage==4?.48f:stage==3?.92f-.59f*ease((diam-1450)/4100):stage==2?.76f:stage==1?.63f+.13f*ease((diam-7)/35):.63f;
     if(home)angle-=.15f*cutaway();
     tiltNow+=(angle-tiltNow)*dt*(home?5:1.6f);
