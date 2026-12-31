@@ -17,10 +17,20 @@ static V deepSlant(V p,float c){
 }
 /* Tilt the body into the orthographic camera's coordinate frame. */
 static V deepAxis(V p){return v(p.x,.8772685f*p.y+.48f*p.z,-.48f*p.y+.8772685f*p.z);}
-static V deepAt(Item *o,V p){return add(o->pos,mul(deepAxis(p),o->radius));}
+static V deepAt(Item *o,V p){
+    V q=deepAxis(p);
+    if(o->broken){
+        float s=tiltNow,c=__builtin_sqrtf(1-s*s);
+        q=v(p.x,c*p.y+s*p.z,-s*p.y+c*p.z);
+    }
+    return add(o->pos,mul(q,o->radius));
+}
+/* Unlit gas has no surface normal. Store its local pivot there so the
+   vertex shader can follow camera pitch without re-uploading a mesh. */
+static V deepPivot(Item *o){return v(o->pos.y,o->pos.z,1);}
 static void deepQuad(Item *o,V p,V right,V up,uint c){
     V a=deepAt(o,p),u=mul(deepAxis(right),o->radius),w=mul(deepAxis(up),o->radius);
-    flat(sub(sub(a,u),w),sub(add(a,u),w),add(add(a,u),w),add(sub(a,u),w),deepAxis(v(0,0,1)),c);
+    flat(sub(sub(a,u),w),sub(add(a,u),w),add(add(a,u),w),add(sub(a,u),w),deepPivot(o),c);
 }
 static void deepRay(Item *o,V p,V q,float width,uint color){
     V u=sub(q,p),w=unit(v(-u.y,u.x,0));
@@ -47,7 +57,7 @@ static uint deepHeat(V normal,uint col){
 }
 static void deepStar(Item *o,uint col,uint accent){
     /* Corona behind an opaque sphere, followed by arching magnetic loops. */
-    deepQuad(o,v(0,0,-1.04f),v(1.56f,0,0),v(0,1.56f,0),0x15000000|col);
+    deepQuad(o,v(0,0,0),v(1.56f,0,0),v(0,1.56f,0),0x15000000|col);
     V prev[57];
     for(int i=0;i<=28;i++){
         float a=PI*(i/28.f-.5f);
@@ -352,4 +362,62 @@ static V deepSample(Item *o,int kind,uint col,uint accent,int j,uint *color){
     DeepMark m=deepMark(kind,col,accent,j);
     *color=m.rgb;
     return deepAt(o,m.mat==25?atlasMix(m.p,m.q,deepRand(j+479)):m.p);
+}
+
+/* Small satellites share a low-cost point distribution with their own
+   fragments. One little disk uses fewer vertices than a hundred stars. */
+static V companionSample(Item *o,Companion style,int j,uint *color){
+    uint key=style.tint+61u*(uint)(o-items)+13u*j;
+    float a=deepRand(key),b=deepRand(key+1),h=deepRand(key+2);
+    float angle=a*TAU;
+    V p;
+    *color=deepMix(style.tint,style.accent,b*b);
+    if(!style.type){
+        float h2=h*2-1,r=__builtin_sqrtf(1-h2*h2);
+        p=v(r*cs(angle),r*sn(angle),h2);
+        *color=deepMix(style.tint,0xffffff,.38f*h);
+    }else if(style.type>=3){
+        int clump=style.type==4?j%5:0;
+        float r=.035f+.93f*b;
+        float phi=(j%2)*PI+5*r+.81f*(a-.5f);
+        p=deepSlant(v(r*cs(phi),r*sn(phi),.17f*(h-.5f)),.34f+.52f*deepRand(style.tint+clump));
+        if(r<.29f)*color=0xffcd75;
+        if(clump)p=add(mul(p,.26f),v(.72f*cs(2.41f*clump),.67f*sn(2.41f*clump),clump*.11f));
+        else if(style.type==4)p=mul(p,.52f);
+        p=deepTurn(p,6*deepRand(style.accent+(int)(o-items)));
+    }else{
+        float r=style.type==1?.93f*b:.42f+.41f*b+.12f*sn(3*angle);
+        p=deepTurn(v(r*cs(angle),r*.76f*sn(angle),r*(h-.5f)),deepRand(style.tint)*TAU);
+    }
+    return deepAt(o,p);
+}
+static void companionMesh(Item *o,Companion style){
+    if(!style.type){
+        deepQuad(o,v(0,0,0),v(1.57f,0,0),v(0,1.57f,0),0x15000000|style.tint);
+        V prev[15];
+        for(int i=0;i<=7;i++){
+            float a=PI*(i/7.f-.5f);V q={0},old={0};
+            for(int j=0;j<=14;j++){
+                float t=TAU*j/14;
+                V p=v(cs(a)*sn(t),sn(a),cs(a)*cs(t));
+                if(i&&j)quad(add(o->pos,mul(old,o->radius)),add(o->pos,mul(prev[j],o->radius)),
+                             add(o->pos,mul(p,o->radius)),add(o->pos,mul(q,o->radius)),
+                             old,prev[j],p,q,style.tint|0x21000000);
+                if(i)old=prev[j];
+                prev[j]=q=p;
+            }
+        }
+        return;
+    }
+    V zero=v(0,0,0);
+    deepQuad(o,zero,v(.93f,0,0),v(0,.93f,0),style.tint|(style.type==2?0x1e000000:0x17000000));
+    deepQuad(o,zero,v(.54f,0,0),v(0,.54f,0),style.accent|0x1a000000);
+    for(int j=0;j<o->pieces;j++){
+        uint c;
+        V p=companionSample(o,style,j,&c);
+        float r=o->radius*(j%11==0?.23f:j%3?.093f:.31f);
+        uint mat=j%11==0?26:j%3?24:23;
+        V u=v(r,0,0),w=deepAxis(v(0,r,0));
+        flat(sub(sub(p,u),w),sub(add(p,u),w),add(add(p,u),w),add(sub(p,u),w),deepPivot(o),(mat<<24)|c);
+    }
 }

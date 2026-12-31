@@ -21,7 +21,22 @@ function orbitMusic(ac,app){
   pan.connect(feedback).connect(d)
  }
  wet.connect(out)
- let buffer,sources=[],start=0,offset=0,last=-2,flags=-1,session=-1
+ const period=32,guard=.25
+ // Keep the high notes on the same chords, including the second eight
+ // bars. Each half-second beat answers itself an octave up, once.
+ function shimmer(b){
+  const hz=b.sampleRate,n=period*hz,keys=b.getChannelData(0),head=Math.round(guard*hz)
+  const a=ac.createBuffer(1,n,hz),dst=a.getChannelData(0)
+  const beat=Math.round(hz*.5),pulse=Math.floor(beat*.5)
+  for(let i=0;i<n;i+=beat){
+   for(let j=0;j<pulse;j++){
+    const amp=Math.min(1,j/(hz*.005),(pulse-j)/(hz*.038))
+    dst[i+j]=keys[head+i+2*j]*amp
+   }
+  }
+  return a
+ }
+ let buffer,glints,sources=[],start=0,offset=0,last=-2,flags=-1,session=-1
  const ramp=(param,x,t,tau)=>param.setTargetAtTime(x,t,tau)
  function update(){
   if(!buffer)return
@@ -29,7 +44,7 @@ function orbitMusic(ac,app){
   const reset=id!==session
   if(reset||f&1){
    if(sources.length){
-    offset=(offset+Math.max(0,t-start))%16
+    offset=(offset+Math.max(0,t-start))%period
     for(const node of sources)node.stop(t+.035)
     sources=[]
    }
@@ -38,12 +53,10 @@ function orbitMusic(ac,app){
   }
   if(!(f&1)&&!sources.length){
    start=t+.016
-   // The top glints are the original keys played an octave higher.
-   for(const [dest,head,rate] of [[piano,.25,1],[strings,16.75,1],[stars,.25,2]]){
+   for(const [dest,head,data] of [[piano,guard,buffer],[strings,period+3*guard,buffer],[stars,0,glints]]){
     const node=ac.createBufferSource()
-    node.buffer=buffer;node.loop=true;node.loopStart=head;node.loopEnd=head+16
-    node.playbackRate.value=rate
-    node.connect(dest);node.start(start,head+offset*rate%16);sources.push(node)
+    node.buffer=data;node.loop=true;node.loopStart=head;node.loopEnd=head+period
+    node.connect(dest);node.start(start,head+offset);sources.push(node)
    }
   }
   if(f!==flags||reset)ramp(out.gain,f&7?0:f&8?.085:1,t,f&7?.007:f&8?1.6:.12)
@@ -60,8 +73,8 @@ function orbitMusic(ac,app){
   ramp(stars.gain,.090*space,t,slew)
   ramp(wet.gain,.015+.045*town+.18*bloom+.11*space,t,slew)
  }
- fetch('orbit.mp3?v=7').then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer()})
-  .then(a=>ac.decodeAudioData(a)).then(b=>{buffer=b;update()})
+ fetch('orbit.mp3?v=7.1').then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer()})
+  .then(a=>ac.decodeAudioData(a)).then(b=>{glints=shimmer(b);buffer=b;update()})
   .catch(()=>console.warn('BGM unavailable'))
  return update
 }

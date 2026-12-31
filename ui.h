@@ -163,6 +163,56 @@ static int hudTarget(void){
 static void fitLabel(float x,float y,float maxW,float size,uint c,int align){
     txt(buf,x,y,min(size,maxW/max(1,textWidth(1))),c,align,700);
 }
+/* These streamers are just light. They do not allocate fragments,
+   change the score or pay out mass before an actual capture. */
+static float flareAt=-2;
+static void tide(void){
+    if(stage!=5||finale>0)return;
+    V h=project(player),p=project(items[0].pos);
+    float age=clock_s-flareAt;
+    float x=h.x/scale,y=h.y/scale,r=h.z*apparent()*.5f/scale;
+    float q=sat(diam/items[0].gate),near=ease((q-.42f)/.58f);
+    float surge=age>=0&&age<.81f?1-ease(age/.81f):0;
+    if(surge>0){
+        float k=1-surge;
+        circle(x,y,r*(1.26f+1.69f*k),GOLD,.63f*surge,1.2f+1.8f*surge);
+        circle(x,y,r*(1.26f+1.69f*k),0xff8557,.15f*surge,9);
+    }
+    if(p.z<=0||near<.001f)return;
+    V d=v(x-p.x/scale,y-p.y/scale,0);
+    float dist=len(d),edge=items[0].radius*p.z/scale;
+    if(dist<r+edge*.69f||edge>width*1.25f)return;
+    V dir=unit(d),right=v(-dir.y,dir.x,0);
+    int open=q>=1;
+    float lift=open?.69f+.31f*surge:near*.66f;
+    float reach=open?1:.22f+.63f*near;
+    for(int i=-1;i<=1;i++){
+        float t=clock_s*(1.4f+i*.18f)+2.7f*i;
+        float offset=.33f*i+.133f*sn(t);
+        float radius=edge*(.92f+.045f*cs(t*.84f));
+        V start=add(v(p.x/scale,p.y/scale,0),add(mul(dir,radius*cs(offset)),mul(right,radius*sn(offset))));
+        V delta=sub(v(x,y,0),start);
+        if(len(delta)<r*1.06f)continue;
+        V end=sub(v(x,y,0),mul(dir,r*1.2f));
+        float points[34],bead=t*.69f-__builtin_floorf(t*.69f);
+        float amp=min(31,len(delta)*.29f);
+        for(int j=0;j<=16;j++){
+            float a=reach*j/16.f;
+            float curve=sn(a*PI)*(.72f*i+.41f*sn(t+a*3.1f)+.15f*cs(t*1.65f-a*7));
+            V b=add(add(start,mul(sub(end,start),a)),mul(right,curve*amp));
+            points[j*2]=b.x*scale;points[j*2+1]=b.y*scale;
+        }
+        uint color=i==0?GOLD:ICE;
+        path(points,17,color,.13f*lift,(5+lift*6)*scale);
+        path(points,17,color,.19f*lift,(2+lift*3)*scale);
+        path(points,17,i?color:WHITE,.95f*lift,(.45f+1.25f*lift)*scale);
+        int j=(int)(bead*16);
+        float blend=bead*16-j;
+        float bx=points[j*2]+(points[j*2+2]-points[j*2])*blend;
+        float by=points[j*2+1]+(points[j*2+3]-points[j*2+1])*blend;
+        circle(bx/scale,by/scale,1+lift*1.25f,WHITE,lift*sn(bead*PI),0);
+    }
+}
 static void top(void){
     float x=width-80,y=34;
     disk(x,y,19,0);disk(x+48,y,19,0);
@@ -211,11 +261,23 @@ static void top(void){
         fitLabel(r,t+15,r-a-31,12,ICE,2);
         clearText();append(f>=1?"街に到着":"家を吸収中");
     }else if(stage==5){
-        int cleared=deep+items[0].broken;
-        txt("太陽の先",a,t+15,11,LILAC,0,600);
-        clearText();digits(cleared,1);append(" / ");digits(BEACONS,1);
-        fitLabel(r,t+15,max(22,r-a-47),12,ICE,2);
-        f=(float)cleared/BEACONS;
+        int ready=diam>=items[0].gate||finale;
+        txt(ready?"太陽の先":"必要径",a,t+15,11,LILAC,0,600);
+        clearText();
+        if(ready){digits(deep+items[0].broken,1);append(" / ");digits(BEACONS,1);}
+        else measure(items[0].gate);
+        fitLabel(r,t+15,max(26,r-a-(ready?47:35)),12,ICE,2);
+        f=ready?1:sat(diam/items[0].gate);
+        if(!finale&&!won&&!paused){
+            float x=left+106,y=t+89,span=left+w-x;
+            uint c=ready?GOLD:ICE;
+            panel(x,y-14,span,28,14,INK,.89f,0);
+            panel(x,y-14,span,28,14,c,.33f+.48f*ease((f-.76f)/.24f),1);
+            clearText();
+            if(ready)append("吸える！");
+            else {append("あと ");measure(items[0].gate-diam);}
+            fitLabel(x+span*.5f,y,span-12,13,c,1);
+        }
         clearText();append(won?"クリア！":finale>0?"宇宙を吸収中":beacon->name);
     }else if(stage>=1&&!won&&(stage>1||diam>=14)){
         int island=stage==1||stage==2;
@@ -342,7 +404,8 @@ static void nav(void){
         append("地表から  ");
         measure(max(0,len(sub(player,globeCenter))-6371.f));
     }else{
-        if(stage==5&&deep<6){append("太陽の ");decimal((float)(beacon->km/SOL),deep?1:2);append(" 倍");}
+        if(stage==5&&deep<6){append("目標は太陽の ");decimal((float)(beacon->km/SOL),deep?1:2);append(" 倍");}
+        else if(stage==5){append("小天体  ");digits(sideTaken,1);append(" 個");}
         else {append("高さ  ");measure(player.y);}
     }
     panel(cx-66,yy-14,132,28,14,INK,.82f,0);
@@ -384,7 +447,11 @@ static void directionText(V rel,float extent,float distance){
     if(side)append(rel.x<0?"左":"右");
     if(depth)append(rel.z<0?"奥":"手前");
     if(side||depth)append("へ");
-    if(stage>=4){
+    if(stage==5&&closest==0){
+        clearText();
+        append("星に向かって移動");
+        if(!held(1)&&!held(-1))append("　高さ自動");
+    }else if(stage>=4){
         if(!at)append("星に向かって移動");
         if(heightNeeded&&!held(1)&&!held(-1))append("　高さ自動");
     }else if(stage==3&&!heightNeeded){
@@ -414,7 +481,7 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
         float w=j==0||j==4||j==5?-1:j==1||j==6||j==7?1:0;
         float sx=clamp(x+u*(pad+24),pad+15,width-pad-15);
         float topEdge=sx-pad<(wide?352:293)?119:36;
-        if(chain>=2&&sx-pad<130)topEdge=wide?147:141;
+        if((chain>=2&&sx-pad<130)||(stage==5&&sx-pad<(wide?360:286)))topEdge=wide?147:141;
         if(sx+pad>width-112)topEdge=max(topEdge,131);
         float bottomEdge=height-34;
         if(sx-pad<mx+71)bottomEdge=min(bottomEdge,my-(wide?100:95));
@@ -430,6 +497,12 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
         if(stage>=4){
             float a=max(0,ab(sx-body.x)-pad),b=max(0,ab(sy-body.y)-22);
             if(a*a+b*b<(body.z+6)*(body.z+6))score+=390;
+            if(stage==5){
+                /* Leave the line of light from the object to the core clear. */
+                if(sy+25>min(hy,body.y)&&sy-25<max(hy,body.y)&&
+                   sx+pad>min(hx,body.x)-12&&sx-pad<max(hx,body.x)+12)score+=370;
+                if(j>=8)score-=28;
+            }
         }
         if(ab(sx-x)<pad+10&&ab(sy-y)<33)score+=370;
         if(dx<radius*1.89f+8&&dy<radius*1.27f+9)
@@ -456,10 +529,33 @@ static void guide(void){
                     (d.y<0?hy:height-hy)/max(.00001f,ab(d.y)));
         x=hx+k*d.x;y=hy+k*d.y;
     }
+    if(stage==5&&closest!=0){
+        /* Companions change quickly. Keep the directions in one place
+           rather than swinging a text box across the main target. */
+        V p=project(items[closest].pos);
+        float u=p.x/scale,w=p.y/scale;
+        float rad=clamp(items[closest].radius*p.z/scale+4,9,39);
+        if(p.z>0&&u>5&&u<width-5&&w>121&&w<height-118&&!hit(u,w,hx,hy,hr*1.3f)){
+            for(int i=0;i<4;i++){
+                float a=PI*.5f*i;
+                arc(u*scale,w*scale,rad*scale,a-.34f,a+.34f,INK,.85f,3.6f*scale);
+                arc(u*scale,w*scale,rad*scale,a-.34f,a+.34f,ICE,.99f,1.8f*scale);
+            }
+        }
+        float cx=width/2+(width<480?17:0),cy=height-109;
+        float pad=min(77,min(cx-mx-57,bx-cx-33));
+        if(pad>45&&height>370){
+            panel(cx-pad,cy-12,pad*2,24,12,INK,.83f,0);
+            bearing(cx-pad+13,cy,rel.x,rel.z,6,ICE);
+            directionText(rel,extent,distance);
+            fitLabel(cx+9,cy,pad*2-29,12,ICE,1);
+        }
+        return;
+    }
     clearText();append(items[closest].name);
     float nameWidth=textWidth(13);
     clearText();
-    if(stage==5){append("径 ");measure(1000);}
+    if(stage==5){append("径 ");measure(2*items[closest].radius);}
     else if(gap>extent*.002f){append("あと ");measure(gap);}
     else append("吸収圏内");
     float gapWidth=textWidth(11.5f);
@@ -495,7 +591,7 @@ static void guide(void){
     txt(buf,split-6*fact,ty-9,13*fact,WHITE,2,700);
     line(split,ty-14,split,ty-4,LILAC,.46f,1);
     clearText();
-    if(stage==5){append("径 ");measure(1000);}
+    if(stage==5){append("径 ");measure(2*items[closest].radius);}
     else if(gap>extent*.002f){append("あと ");measure(gap);}
     else append("吸収圏内");
     txt(buf,split+6*fact,ty-9,11.5f*fact,GOLD,0,700);
@@ -511,7 +607,10 @@ static void modal(void){
     panel(0,0,width,height,0,INK,.51f,0);
     panel(x-151,y-134,302,268,24,INK,.95f,0);
     panel(x-151,y-134,302,268,24,LILAC,.42f,1);
-    center(won?"1 cm の始まりから、星々の果てへ":"POCKET  GRAVITY",x,y-101,13,ICE);
+    if(won){
+        clearText();append("小天体  ");digits(sideTaken,1);append(" 個  /  大物 21 個");
+        center(buf,x,y-101,13,ICE);
+    }else center("POCKET  GRAVITY",x,y-101,13,ICE);
     center(won?"宇宙を飲み込んだ！":"ひとやすみ",x,y-69,24,WHITE);
     if(won){
         clearText();append("最終直径  ");measure(diam);
@@ -531,7 +630,7 @@ static void modal(void){
     }else{
         center("金色の点は、今吸い込めるもの",x,y-35,13,GOLD);
         center("水色の矢印に沿って動こう",x,y-14,13,ICE);
-        center("高さは上昇・下降で調整できるよ",x,y+5,12,WHITE);
+        center(stage==5?"大物は直径の半分まで育つと吸える":"高さは上昇・下降で調整できるよ",x,y+5,12,WHITE);
         button(x,y+37,"つづける",1);
         button(x,y+91,"はじめから",0);
     }
@@ -543,7 +642,7 @@ static void hud(void){
             center(finale<2.65f?"宇宙を吸収中":"星々が、ひとつに",width*.5f,y,17,GOLD);
             clearText();digits(n,1);append(" 粒");
             center(buf,width*.5f,y+25,13,ICE);
-        }else{guide();nav();}
+        }else{tide();guide();nav();}
     }
     top();
     if(won||paused)modal();

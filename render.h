@@ -7,6 +7,11 @@ static const char material_vs[]=
 "varying highp float worldZ;varying lowp vec4 tint;varying mediump vec2 uv;varying mediump vec3 N,coord,ray;"
 "void main(){"
 " vec3 rel=(a-base)/proj.z;"
+" if(b.a>.0804&&b.a<.1275){"
+"   vec2 offset=a.yz-norm.xy;"
+"   vec2 local=vec2(dot(offset,vec2(.8772685,-.48)),dot(offset,vec2(.48,.8772685)));"
+"   rel.yz+=(local.x*vec2(tilt.y,-tilt.x)+local.y*tilt-offset)/proj.z;"
+" }"
 " float z=1.-dot(tilt,rel.yz);"
 " worldZ=a.z;"
 " gl_Position=vec4(rel.x*proj.x,dot(rel.yz,vec2(tilt.y,-tilt.x))*proj.y,mix(z-.016,(z-1.)*.125,ortho),mix(z,1.,ortho));"
@@ -61,7 +66,7 @@ extern void display(int start,int count,float cut);
 extern void horizon(void);
 static V project(V pos){
     V a=sub(pos,focus);
-    float d=stage>=4?cam:cam-ss*a.y-cc*a.z;
+    float d=stage==4?cam:cam-ss*a.y-cc*a.z;
     float f=focal/max(cam*.005f,d);
     return v(.5f*W+a.x*f,.5f*H-(cc*a.y-ss*a.z)*f,d>cam*.01f?f:-1);
 }
@@ -202,7 +207,10 @@ static void geometry(void){
     all=nv=0;mode=1;mesh(buf3,0,3,0);
     for(int i=0;i<total;i++){
         Item *o=&items[i];o->first=all+nv;
-        if(stage==5&&!o->broken)deepMesh(o,beacon->kind,beacon->tint,beacon->accent);
+        if(stage==5&&!o->broken){
+            if(!i)deepMesh(o,beacon->kind,beacon->tint,beacon->accent);
+            else companionMesh(o,satellites[i]);
+        }
         int skip=stage==5||o->broken||(stage<2&&i>=islandEnd[0]);
         for(int j=o->start;!skip&&j<o->end;j++){
             Part *p=&parts[j];
@@ -270,6 +278,7 @@ static void render(void){
     float end=ease((finale-3.15f)/1.28f);
     float skyTime=stage==5?(finale?25+finale:5+deepSky):stage==4?phase:0;
     begin(spinTime,focal,h.x,H-h.y,h.z*apparent()*.5f*(1+end*1.15f),cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,skyTime,clock_s,peel,atlasAxes);
+    int glow[sizeof satellites/sizeof satellites[0]],glows=0;
     for(int i=0;i<total;i++){
         Item *o=&items[i];
         if(o->broken||!o->verts||i==earth)continue;
@@ -280,15 +289,25 @@ static void render(void){
         if(stage==1&&i>=shore&&cam<22&&H<W&&ab(player.x)<17&&ab(player.z)<17)continue;
         if(stage==2&&i>=shore&&len(sub(player,o->pos))-o->radius>cam*2.7f)continue;
         V a=sub(o->pos,focus);
-        float d=stage>=4?cam:cam-ss*a.y-cc*a.z,r=o->radius;
-        if(stage>=4&&ab(ss*a.y+cc*a.z)>cam*7+r)continue;
-        if(d+r<0||d-r>cam*7||r*focal/max(.001f,d)<.65f)continue;
+        float d=stage==4?cam:cam-ss*a.y-cc*a.z,r=o->radius;
+        if(stage==4&&ab(ss*a.y+cc*a.z)>cam*7+r)continue;
+        if(stage==5&&i&&(finale>0||d<max(cam*.51f,r*5.5f)||r>diam*1.16f||d>cam*2.55f))continue;
+        if(d+r<0||(stage!=5&&d-r>cam*7)||r*focal/max(.001f,d)<.65f)continue;
         if(ab(a.x)-r>(d+r)*W*.5f/focal||ab(cc*a.y-ss*a.z)-r>(d+r)*H*.5f/focal)continue;
         float cut=1e15f;
         /* Only the roof and upstairs can occlude the playable room.
            Move the cutaway plane with the camera while pulling back. */
         if(!stage&&i>=upstairs&&i<street)cut=-261+.72f*(cam-535);
-        display(o->first,(stage==5&&beacon->kind)?-o->verts:o->verts,cut);
+        if(stage==5){
+            /* Stars begin with one corona quad. Draw the opaque photospheres first
+               so that a nearby halo cannot cut a hole into a more distant star. */
+            if(!(i?satellites[i].type:beacon->kind))display(o->first+6,o->verts-6,cut);
+            glow[glows++]=i;
+        }else display(o->first,o->verts,cut);
+    }
+    for(int k=0;k<glows;k++){
+        int i=glow[k]; Item *o=&items[i];
+        display(o->first,(i?satellites[i].type:beacon->kind)?-o->verts:-6,1e15f);
     }
     /* Translucent contact shadows require a complete opaque depth buffer. */
     if(stage<2)for(int i=0;i<total;i++){

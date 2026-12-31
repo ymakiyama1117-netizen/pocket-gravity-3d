@@ -210,6 +210,7 @@ static void makeStage(int s){
     contactBounds();
 }
 static int surfaceCount(void){
+    if(stage==5)return 0; /* Companions never block departure. */
     int start=stage==1?street:stage==2?terrain[district]+1:0;
     int stop=stage<3?islandEnd[district]:stage==3?earth:hub;
     int count=0;
@@ -221,6 +222,7 @@ static int surfaceCount(void){
 }
 static int live(int i){
     if(items[i].broken||!items[i].pieces||home)return 0;
+    if(stage==5)return !items[0].broken;
     if(!stage)return i<interior;
     if(stage==1)return i>=street&&i!=shore&&i<islandEnd[0];
     if(stage==2)return i==terrain[district]?remaining==0:i>terrain[district]&&i<islandEnd[district];

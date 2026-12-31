@@ -22,8 +22,10 @@ typedef struct {
 static Shard shards[MAX_SHARDS];
 static int n,eaten,won,mute,started,paused,closest,nextBig,active,advance;
 static double area,committed;
+static float diam;
 static float forecast(void){return __builtin_sqrtf((float)committed);}
 static int enough(Item *o){
+    if(stage==5)return (o==items?diam:min(forecast(),diam*1.55f))>=o->gate;
     if(stage==2&&o==&items[terrain[district]])return 1;
     return forecast()>=o->gate;
 }
@@ -42,7 +44,7 @@ static void chainBreak(void){
     grace=stage>=4?2.7f:.62f;chainFlash=1;
 }
 static struct {V start;float w;} peel[5];
-static float clock_s,play_s,finish_s,diam,cam,pulse,chime,notice,burst,warning,spinTime;
+static float clock_s,play_s,finish_s,cam,pulse,chime,notice,burst,warning,spinTime;
 static float zoom,arrival,previousGate;
 static V player,vel,focus;
 static float W,H,scale,focal;
@@ -53,14 +55,14 @@ static int assisting;
 static float phase,tiltNow;
 #include "beyond.h"
 static float pull(void){
-    if(stage==5)return 146+.19f*min(670,forecast())+.079f*min(diam,690);
+    if(stage==5)return (diam>=items[0].gate?.92f:.66f)*diam+.089f*min(forecast(),1.55f*diam);
     return stage==0?.91f*diam+1.19f:stage==1?(.86f+.34f*ease((diam-23)/40))*diam+.12f:stage==2?diam*1.1f:stage==3?.67f*diam:.74f*diam+.38f*forecast();
 }
 static float cutaway(void){
     return ease(houseClock/1.25f)*(1-ease((houseClock-3.6f)/1.83f));
 }
 static float cameraGoal(void){
-    if(stage==5)return items[0].broken?3250+max(0,diam-430)*1.6f:2760+min(470,.83f*diam);
+    if(stage==5)return diam*(9.73f-1.70f*ease(diam/520));
     if(home){
         float t=ease(houseClock/1.31f),out=ease((houseClock-3.6f)/2);
         return (1-t)*(16+5.85f*diam+6/(diam+.4f))+t*(1405+112*out);
@@ -148,18 +150,27 @@ static void shatter(int id){
     combo=sat(combo+((n||chain>1)?.32f:.1f));
     o->broken=1;burst=1;active=id;sfx(0);
     if(stage==5){
+        if(id){sideTaken++;sideHere++;}
         for(int j=0;j<o->pieces;j++){
             uint c;
-            V p=deepSample(o,beacon->kind,beacon->tint,beacon->accent,j,&c);
+            V p=id?companionSample(o,satellites[id],j,&c):deepSample(o,beacon->kind,beacon->tint,beacon->accent,j,&c);
             piece(o,p,c,17+13*rand01());
             Shard *s=&shards[n-1];
+            if(id){
+                s->edge=o->radius*(.135f+.122f*rand01());
+                s->ring=(.90f+.45f*rand01())*diam;
+                s->kick=mul(s->kick,.61f);
+                s->delay=.022f+.24f*rand01();
+                s->duration=.77f+.18f*noise();
+                continue;
+            }
             s->edge=14+10*rand01();
             s->ring=320+115*rand01();
             float r=len(sub(p,player))/1600.f;
             s->delay=.06f+.72f*r+.39f*rand01();
             s->duration=(deep==BEACONS-1?3.24f:2.26f)+noise()*.19f;
         }
-        if(deep==BEACONS-1)finale=.001f;
+        if(!id&&deep==BEACONS-1)finale=.001f;
         return;
     }
     if(o->land){
@@ -301,7 +312,7 @@ static void enter(int s){
 }
 void restart(void){
     n=won=eaten=paused=started=0;
-    deep=0;kmUnit=1;finale=0;session++;
+    deep=sideHere=sideTaken=deepOpen=0;kmUnit=1;finale=deepUnlockAge=0;session++;
     chain=peak=newRecord=0;grace=chainFlash=0;
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
     flowName=0;combo=0;committed=area=diam=1;
@@ -331,7 +342,34 @@ static V approach(V wish){
     if(closest<0||!canTake(&items[closest])||wish.y!=0||len(wish)<.05f)return wish;
     V d=sub(aim,player),flat=v(d.x,0,d.z);
     float h=len(flat),dist=len(d),r=pull();
-    if(stage>=4){
+    if(stage==5){
+        /* The HUD always points to the destination once it is unlocked.
+           A deliberate drag across that bearing can still choose a
+           side group, with height correction in either direction. */
+        V drag=unit(wish),steer=d;
+        float score=-1;
+        for(int j=-1;j<total;j++){
+            int i=j<0?closest:j;
+            if(j>=0&&(i==closest||!canTake(items+i)))continue;
+            V rel=sub(items[i].pos,player);
+            float reach=len(rel);
+            if(j>=0&&reach>diam*6.6f)continue;
+            float c=__builtin_sqrtf(1-tiltNow*tiltNow);
+            V front=v(0,tiltNow,c),down=v(0,-c,tiltNow);
+            V eye=sub(player,focus);
+            float slope=dot(rel,front)/max(.0001f,cam-dot(eye,front));
+            V screen=v(rel.x+slope*eye.x,0,dot(add(rel,mul(eye,slope)),down));
+            float towards=max(dot(drag,unit(screen)),dot(drag,unit(v(rel.x,0,rel.z))));
+            if(j<0&&towards>.68f){score=1;steer=rel;break;}
+            float preference=towards-(j<0?0:.22f+.025f*reach/diam);
+            if(preference>score){steer=rel;score=preference;}
+        }
+        if(score<.24f)return wish;
+        float a=.81f+.19f*ease((score-.24f)/.44f);
+        assisting=1;
+        return mul(unit(add(mul(unit(steer),a),mul(drag,1-a))),min(1,1.52f*len(wish)));
+    }
+    if(stage==4){
         /* Accept either a radar bearing or the visible screen direction.
            Steer through real space, including height. A vertical command
            bypasses this branch completely. */
@@ -384,7 +422,7 @@ static void step(float dt){
     }else{
         float d=diam+.37f*(forecast()-diam);
         float speed=!stage?6.8f+1.93f*diam:stage==1?3+diam*1.97f:stage==2?d*2.75f+.1f:stage==3?d*1.7f:d*3.4f;
-        if(stage==5)speed=finale>0?0:deep<6?472:deep<17?428:395;
+        if(stage==5)speed=finale>0?0:min(1590,2.48f*diam+.27f*min(diam*1.55f,forecast()));
         wish=approach(wish);
         wish=mul(wish,speed/max(1,len(wish)));
         vel=add(vel,mul(sub(wish,vel),min(1,dt*13)));
@@ -418,14 +456,26 @@ static void step(float dt){
             }
         }
     }
+    /* A destination's real diameter gate is evaluated after this tick's
+       impacts, before contact. Crossing its threshold incurs no extra wait. */
+    int paid=stage==5;
+    if(paid)stream(dt);
+    if(stage==5&&deepOpen)deepUnlockAge+=dt;
     /* A newly fractured object can unlock another in this very tick.
        Re-scan on a change only; every repeat consumes a unique solid or
        advances the region. Streaming and input run once, outside the loop. */
     for(;;){
+        if(stage==5&&!deepOpen&&diam>=items[0].gate){
+            deepOpen=1;deepUnlockAge=0;sfx(5);
+        }
+        if(finale>0){closest=nextBig=-1;break;}
         int changed=0;
         float best=1e22f,g=1e22f,reach=pull();
         closest=nextBig=-1;
-        for(int i=0;i<total;i++){
+        /* At a destination, process any companions within reach before
+           replacing the scene. Unreached bodies are not awarded. */
+        for(int j=0;j<total;j++){
+            int i=stage==5?(j+1==total?0:j+1):j;
             if(!live(i))continue;
             Item *o=&items[i];
             float dc=len(sub(o->pos,player));
@@ -439,10 +489,11 @@ static void step(float dt){
             if((dist<=reach||((i==earth||stage>=4)&&swept(oldPos,player,o)))&&n+o->pieces<=MAX_SHARDS){
                 shatter(i);changed=1;continue;
             }
+            if(stage==5&&deepOpen&&i>0)continue;
             if(dist<best){best=dist;closest=i;aim=point;}
         }
         if(!changed)break;
-        if(g<1e21f&&forecast()>=g){previousGate=g;sfx(2);}
+        if(stage!=5&&g<1e21f&&forecast()>=g){previousGate=g;sfx(2);}
         if(!stage){
             if(!home&&committed>=HOUSE_GATE*HOUSE_GATE){
                 home=1;houseClock=0;vel=v(0,0,0);assisting=0;
@@ -461,7 +512,7 @@ static void step(float dt){
             }
         }
     }
-    stream(dt);
+    if(!paid)stream(dt);
     if(home&&!n&&houseClock>3.52f){
         int intact=0;
         for(int i=0;i<street;i++)intact+=!items[i].broken;
@@ -477,20 +528,25 @@ static void step(float dt){
        diameter. Bound the relative zoom speed, not the player's travel. */
     float zoomSpeed=(cameraGoal()-cam)*rate;
     if(stage==5){
-        /* Ease the lens continuously in the new units. Acceleration from
-           rest keeps tiny stars visible after a parsec-scale transition. */
-        zoomSpeed=(cameraGoal()-cam)*(.16f+3.85f*ease(phase/.82f));
+        zoomSpeed=(cameraGoal()-cam)*8.1f;
     }
     cam+=(stage==3?min(2.25f*cam,zoomSpeed):zoomSpeed)*dt;
+    if(stage==5)cam=max(cam,diam*7.48f);
     float angle=stage>=4?.48f:stage==3?.92f-.59f*ease((diam-1450)/4100):stage==2?.76f:stage==1?.63f+.13f*ease((diam-7)/35):.63f;
     if(home)angle-=.15f*cutaway();
-    tiltNow+=(angle-tiltNow)*dt*(home?5:1.6f);
+    float side=stage==5&&sn(beacon->bearing)>0?1:-1;
+    if(stage==5)angle=finale>0?tiltNow:deepPitch(cam,side);
+    tiltNow+=(angle-tiltNow)*dt*(stage==5?7.7f:home?5:1.6f);
     V target=player;
     if(home)target=add(player,mul(sub(v(198,136,-26),player),cutaway()));
     if(stage==3&&!items[earth].broken)target=add(player,mul(sub(globeCenter,player),(.64f-.13f*ease((diam-1450)/4100))*ease(phase/3.4f)));
-    if(stage>=4&&closest>=0){
+    if(stage==4&&closest>=0){
         V look=sub(aim,player);
         target=add(target,mul(unit(look),min(.085f*cam,.24f*len(look))));
+    }
+    if(stage==5){
+        V down=v(0,-__builtin_sqrtf(1-tiltNow*tiltNow),tiltNow);
+        target=add(player,mul(down,side*cam*.148f*(1-ease(finale/1.5f))));
     }
     focus=add(focus,mul(sub(target,focus),dt*(stage>=4?11.5f:7.5f)));
 }

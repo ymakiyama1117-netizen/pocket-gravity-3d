@@ -50,7 +50,15 @@
 #define DEEP_MATERIAL \
 " if(mat>=20.){" \
 "   vec2 q=2.*uv-1.;float rr=dot(q,q);" \
-"   if(mat==20.){" \
+"   if(mat==33.){" \
+"     float facing=max(0.,dot(n,view));" \
+"     float a=sin(dot(n,vec3(4.,7.,-5.))+c.r*7.)+sin(dot(n,vec3(-6.,3.,8.))+c.b*6.);" \
+"     float b=sin(13.*n.x+9.*n.y+a)*sin(15.*n.z-9.*n.y-1.7*a);" \
+"     float f=.52+.14*a+.19*b+.12*sin(30.*n.y+19.*n.x+3.*b)*sin(34.*n.x-21.*n.z+a);" \
+"     c=mix(c*c*.57,c*1.05,smoothstep(.04,.74,f));" \
+"     c=mix(c,vec3(1.),.38*smoothstep(.65,1.06,f)+.13*facing*facing);" \
+"     c+=.18*(1.-facing)*(1.-facing);" \
+"   }else if(mat==20.){" \
 "     float x=n.x+c.b*.82,y=n.y+c.g*.76,z=n.z+c.r*.89;" DEEP_TEXT(DEEP_SURFACE) \
 "     float rim=1.-clamp(dot(n,view),0.,1.);" \
 "     c=mix(c*vec3(.48,.27,.33),c*1.1,smoothstep(-.1,.58,f));" \

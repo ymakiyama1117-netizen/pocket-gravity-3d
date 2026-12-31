@@ -24,6 +24,8 @@ static void fxGrain(int i, float delay, float length, float hz, float slide, flo
 }
 
 void sfx(int type){
+    if(type==5)flareAt=clock_s;
+    if(type==4&&!paused&&!mute)flareAt=-2;
     if(type == 4 || mute || paused){
         for(int i=0; i<12; i++) fxGrains[i].length = 0;
         fxAir = fxHit = fxSlow = fxLow = fxBand = fxSmooth = fxChain = 0;
@@ -42,6 +44,13 @@ void sfx(int type){
     }else if(type == 1){
         /* Every absorption feeds one continuously smoothed air stream. */
         fxHit = 1;
+    }else if(type==5){
+        /* The unlock and the starburst can share one frame. Leave
+           the capture grains alone, lift only the two upper partials. */
+        fxGrain(8,0,.48f,410,.25f,.044f);
+        fxGrain(9,.045f,.51f,778,.009f,.027f);
+        fxGrain(10,.08f,.46f,1042,.009f,.023f);
+        fxGrain(11,.11f,.40f,1560,.005f,.014f);
     }else if(type == 2){
         if(fxGrains[11].length>0 || (fxGrains[8].length>0 && fxGrains[8].age<.18f))return;
         fxGrain(8, 0, .49f, 565.f, .014f, .072f);
