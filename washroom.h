@@ -3,6 +3,7 @@
 static void washrooms(void){
     const uint porcelain=0xfffdf6, steel=0x77949e, pearl=0xe0edf0;
     item("浴室",0,0,0,0,18,460);
+    items[total-1].sound=FX_CHINA;
     box(439,177.5f,-78,178,1,280,0x74bfc8);
     box(439,296.5f,-214,178,237,8,0xa6e4e4);
     for(int k=0;k<2;k++){
@@ -57,6 +58,7 @@ static void washrooms(void){
     for(int s=-1;s<=1;s+=2)box(438+38*s,181.2f,-18,4,.5f,53,0x77ded5);
 
     item("トイレ",0,0,0,0,14,330);
+    items[total-1].sound=FX_CHINA;
     box(591,177.5f,-78,126,1,280,0xe9aa72);
     box(591,296.5f,-214,126,237,8,0xffe7bd);
     box(650,296.5f,-174,8,237,72,0xf3cea3);

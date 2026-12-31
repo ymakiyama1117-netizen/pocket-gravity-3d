@@ -14,6 +14,7 @@ static void houseWindow(float x,float y,float z,float width,float height){
 static void address(void){
     shell=total;
     item("キッチン",0,0,0,0,24,690);
+    items[total-1].sound=FX_METAL;
     box(457,-74,-32,398,4,375,0xf2c693);
     box(457,45,-221,400,237,6,0xe9ecd3);
     box(654,45,-130,6,237,180,0xdba778);
@@ -51,6 +52,7 @@ static void address(void){
         roundbox(474+96*i,-30,94,41,10,44,4,0xe5633c);
     }
     item("階段",0,0,0,0,19,440);
+    items[total-1].sound=FX_WOOD;
     for(int j=0;j<14;j++){
         float y=-72+250.f*(j+1)/14,z=129-19*j;
         box(304,y-10,z,84,21,19.3f,0xb76931);
@@ -59,6 +61,7 @@ static void address(void){
     }
     rod(345,3,132,345,239,-121,4,4,0x985632);
     item("玄関",0,0,0,0,19,480);
+    items[total-1].sound=FX_WOOD;
     box(-192,38,152,123,220,7,0xffe0b1);
     box(-192,27,158,94,199,6,0x217477);
     houseWindow(-192,64,162,59,66);
@@ -69,12 +72,14 @@ static void address(void){
     box(653,44,146,11,240,12,0xb46439);
     upstairs=total;
     item("2階の床",0,0,0,0,24,770);
+    items[total-1].sound=FX_WOOD;
     box(1,170,-78,522,14,280,0xb07b47);
     box(504,170,-78,307,14,280,0xb07b47);
     box(306,170,-173,90,14,90,0xc18d52);
     box(1,171,62,522,18,5,0xffebc6);
     box(504,171,62,307,18,5,0xffebc6);
     item("寝室",0,0,0,0,26,670);
+    items[total-1].sound=FX_CLOTH;
     box(-66,178,-78,382,2,280,0xf0b98b);
     box(-66,297,-217,382,236,7,0xf6d5bd);
     box(-256,297,-133,8,236,172,0xeba36c);
@@ -97,6 +102,7 @@ static void address(void){
         roundbox(-65+42*j,255,-137,76,24,44,11,0xfff8ee);
     box(-65,260,-83,184,5,18,0x86cfdf);
     item("踊り場",0,0,0,0,13,320);
+    items[total-1].sound=FX_WOOD;
     box(236,297,-216,224,236,7,0xd8e6d3);
     houseWindow(234,335,-210,127,108);
     for(int i=0;i<5;i++){

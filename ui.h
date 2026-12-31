@@ -34,6 +34,9 @@ static V controls(void){
 }
 static int hit(float x,float y,float a,float b,float r){return (x-a)*(x-a)+(y-b)*(y-b)<r*r;}
 static void toggle(void){if(!won){paused=!paused;release();}}
+/* Keep both sound buttons above the dialog on short, narrow screens. */
+static int compactMenu(void){return (won||paused)&&width<510&&height<480;}
+static V soundButtons(void){return compactMenu()?v(width-176,34,0):v(width-80,82,0);}
 void pointer(int action,int id,float x,float y){
     x/=scale;y/=scale;
     if(action>=2){
@@ -45,7 +48,9 @@ void pointer(int action,int id,float x,float y){
     if(!action){
         if(hit(x,y,width-32,34,24)){toggle();return;}
         if(hit(x,y,width-80,34,24)){mute=!mute;return;}
-        if(hit(x,y,width-32,82,23)){musicOff=!musicOff;return;}
+        V sound=soundButtons();
+        if(hit(x,y,sound.x,sound.y,23)){fxOff=!fxOff;return;}
+        if(hit(x,y,sound.x+48,sound.y,23)){musicOff=!musicOff;return;}
         if(won||paused){
             if(ab(x-width/2)<113){
                 if(ab(y-height/2-(won?83:91))<24){restart();return;}
@@ -74,6 +79,7 @@ int key(int code,int pressed,int repeat){
         if(code==80||code==27)toggle();
         if(code==77)mute=!mute;
         if(code==66)musicOff=!musicOff;
+        if(code==70)fxOff=!fxOff;
     }
     if(!pressed||(!home&&!repeat))keys[code]=pressed;
     return code==32||(code>=37&&code<=40)||code==16;
@@ -214,7 +220,7 @@ static void tide(void){
         circle(bx/scale,by/scale,1+lift*1.25f,WHITE,lift*sn(bead*PI),0);
     }
 }
-static void top(void){
+static void topButtons(void){
     float x=width-80,y=34;
     disk(x,y,19,0);disk(x+48,y,19,0);
     panel(x-9,y-3,5,6,1,WHITE,1,0);
@@ -226,16 +232,23 @@ static void top(void){
     if(paused)tri(x+44,27,x+44,41,x+55,34,WHITE,1,0);
     else for(int j=0;j<2;j++)panel(x+43+j*7,27,3.4f,14,1,WHITE,1,0);
 
-    disk(x+48,82,19,0);
+    V sound=soundButtons();
+    x=sound.x;y=sound.y;
+    disk(x,y,19,0);
+    center("FX",x,y,14,fxOff||mute?LILAC:ICE);
+    if(fxOff||mute)line(x-9,y-10,x+9,y+10,GOLD,1,2.3f);
+    x+=48;
+    disk(x,y,19,0);
     uint note=musicOff||mute?LILAC:ICE;
-    line(x+45,76,x+54,74,note,1,2.6f);
+    line(x-3,y-6,x+6,y-8,note,1,2.6f);
     for(int j=0;j<2;j++){
-        float xx=x+45+j*9,y=76-j*2;
-        line(xx,y,xx,y+11,note,1,1.8f);
-        circle(xx-2.6f,y+11,3.2f,note,1,0);
+        float xx=x-3+j*9,yy=y-6-j*2;
+        line(xx,yy,xx,yy+11,note,1,1.8f);
+        circle(xx-2.6f,yy+11,3.2f,note,1,0);
     }
-    if(musicOff||mute)line(x+39,72,x+57,92,GOLD,1,2.3f);
-
+    if(musicOff||mute)line(x-9,y-10,x+9,y+10,GOLD,1,2.3f);
+}
+static void top(void){
     float left=wide?21:12,t=wide?18:12,w=min(wide?326:278,width-left-108);
     if(stage==5&&width>620&&height<505)w=min(252,w);
     float split=left+w*.45f,r=left+w-14,a=split+14;
@@ -583,7 +596,7 @@ static void guide(void){
     V dir=unit(v(x-tx,y-ty,0));
     float reach=1/max(.0001f,max(ab(dir.x)/(pad+5),ab(dir.y)/27));
     float px=tx+reach*dir.x,py=ty+reach*dir.y;
-    int visible=!off && (x>(wide?352:293)||y>88) && (x<width-104||y>63) &&
+    int visible=!off && (x>(wide?352:293)||y>88) && (x<width-104||y>107) &&
                 !hit(x,y,mx,my,69)&&!hit(x,y,bx,by+33,79)&&
                 (ab(x-hx)>1.3f*hr||ab(y-hy)>1.13f*hr);
     if(visible){
@@ -657,13 +670,14 @@ static void hud(void){
         if(finale>0)return;
         tide();guide();nav();
     }
-    top();
+    if(!compactMenu())top();
     if(won||paused)modal();
+    topButtons();
 }
 /* The browser owns the playback clock. Musical progression and all
    settings belong to the same simulation as the SFX and pause button. */
 float score(int query){
-    if(query==1)return ((!started||paused)?1:0)|(mute?2:0)|(musicOff?4:0)|(won?8:0);
+    if(query==1)return ((!started||paused)?1:0)|(mute?2:0)|(musicOff?4:0)|(won?8:0)|(fxOff?16:0);
     if(query==2)return session;
     if(query==3)return 1-ease((blackTime-.10f)/2.32f);
     if(!stage)return home?.15f+.10f*sat(houseClock/5):.11f*sat(diam/120);

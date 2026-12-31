@@ -27,7 +27,9 @@ static float forecast(void){return __builtin_sqrtf((float)committed);}
 static void release(void);
 static const char *flowName;
 static float combo;
-static int musicOff,session;
+static int musicOff,fxOff,session;
+static void fxCrack(Item *o);
+static void fxArrive(int count,float share);
 static void geometry(void);
 /* Count successful manual captures, never individual grains or the
    cutaway's automatic rooms. The best belongs to this page instance. */
@@ -149,7 +151,7 @@ static void shatter(int id){
     flowName=o->name;
     chainBreak();
     combo=sat(combo+((n||chain>1)?.32f:.1f));
-    o->broken=1;burst=1;active=id;sfx(0);
+    o->broken=1;burst=1;active=id;fxCrack(o);
     if(stage==5){
         if(id){sideTaken++;sideHere++;if(satellites[id].exo>=0)planetsTaken++;}
         for(int j=0;j<o->pieces;j++){
@@ -236,6 +238,7 @@ static void shatter(int id){
    sphere. A fragment only pays out when its centre crosses the horizon. */
 static void stream(float dt){
     int hits=0;
+    double before=area;
     for(int i=0;i<n;){
         Shard *s=&shards[i];
         if(s->waiting){
@@ -278,6 +281,7 @@ static void stream(float dt){
         }else i++;
     }
     if(hits){
+        fxArrive(hits,(float)((area-before)/area));
         pulse=min(1,pulse+.13f*hits);
         if(chime<=0){
             sfx(1);

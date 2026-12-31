@@ -7,11 +7,17 @@
 #define MAX_ITEMS 270
 #define MAX_PARTS 6000
 #define MAX_FACES 74000
+enum {
+    FX_STONE, FX_PENCIL, FX_RUBBER, FX_PLASTIC, FX_PAPER, FX_CHINA, FX_METAL,
+    FX_WOOD, FX_LEAF, FX_CLOTH, FX_GLASS, FX_LAND, FX_PLANET, FX_STAR,
+    FX_NEBULA, FX_GALAXY, FX_TYPES
+};
 typedef struct {
     const char *name;
     V pos;
     float gate,gain,radius;
     int pieces,start,end,land,broken,first,verts;
+    int sound;
 } Item;
 typedef struct {
     V p,q,half;
@@ -29,7 +35,7 @@ static int total,np,stage,sunk,earth,hub,required;
 static void item(const char *name,float x,float y,float z,float gate,float gain,int count){
     if(total>=MAX_ITEMS)return;
     firstFace[total]=endFace[total]=nf;
-    items[total++]=(Item){name,{x,y,z},gate,gain,0,count,np,np,0,0,0,0};
+    items[total++]=(Item){name,{x,y,z},gate,gain,0,count,np,np,0,0,0,0,FX_STONE};
 }
 static void tri3(V a,V b,V c,uint color){
     Item *o=&items[total-1];
@@ -84,6 +90,7 @@ static void roof(float x,float y,float z,float w,float h,float d,uint color){
 #include "house.h"
 static void planetBody(const char *name,int type,V p,float radius,float gate,float grow,int num){
     item(name,p.x,p.y,p.z,gate,grow,num);
+    items[total-1].sound=type==5?FX_STAR:FX_PLANET;
     ball(0,0,0,2*radius,2*radius,2*radius,((uint)(type+8)<<24)|0xffffff);
     items[total-1].radius=radius;
 }
@@ -101,6 +108,7 @@ static void buildGlobe(void){
     for(int i=0;i<5;i++){
         V p=add(globeCenter,mul(fromMap(earthCenter(1<<i)),6371));
         item(lands[i],p.x,p.y,p.z,600,3550,2100);
+        items[total-1].sound=FX_LAND;
         items[total-1].land=1<<i;items[total-1].radius=6400;
     }
     earth=total;

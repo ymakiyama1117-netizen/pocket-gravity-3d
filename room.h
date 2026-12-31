@@ -15,6 +15,7 @@ static void pencilBand(float a,float b,float r,float s,uint color){
 }
 static void roomPencil(void){
     item("鉛筆",-.6f,.41f,-4.2f,1,2.7f,900);
+    items[total-1].sound=FX_PENCIL;
     pencilBand(-8.5f,-8.08f,.012f,.104f,0x282739);
     pencilBand(-8.08f,-6.48f,.104f,.393f,0xf6c689|WOOD);
     pencilBand(-6.48f,6.40f,.394f,.394f,0xffb20a);
@@ -45,6 +46,7 @@ static V markerPoint(float along,float up){
 }
 static void roomStationery(void){
     item("消しゴム",6,.65f,4,2,2.3f,720);
+    items[total-1].sound=FX_RUBBER;
     roundbox(0,0,0,5.2f,1.22f,2.35f,.22f,0xfffbeb);
     roundbox(.36f,0,0,3.45f,1.30f,2.44f,.12f,0x2c62cc);
     box(.64f,.653f,0,1.85f,.023f,2.28f,0xfaf5eb);
@@ -59,6 +61,7 @@ static void roomStationery(void){
     box(.53f,.68f,.38f,.94f,.015f,.09f,0x233662);
 
     item("マーカー",-8.5f,.7f,5,2.5f,3.5f,800);
+    items[total-1].sound=FX_PLASTIC;
     roomRod(markerPoint(-6.22f,0),markerPoint(-5.84f,0),.5f,.63f,0x13b2b2);
     roomRod(markerPoint(-5.84f,0),markerPoint(2.32f,0),.63f,.64f,0xfffcf4);
     roomRod(markerPoint(-5.48f,0),markerPoint(-5.15f,0),.64f,.64f,0x1eaeae);
@@ -70,6 +73,7 @@ static void roomStationery(void){
     roomRod(markerPoint(5.5f,.96f),markerPoint(2.65f,.91f),.16f,.10f,0x0c9a9b);
 
     item("ノート",-20,.65f,-13,3.5f,5.7f,1000);
+    items[total-1].sound=FX_PAPER;
     roundbox(0,-.565f,0,20.6f,.17f,26,.08f,0x175d70);
     roundbox(0,0,0,20.22f,1.04f,25.62f,.28f,0xfff8dd);
     roundbox(0,.565f,0,20.6f,.17f,26,.08f,0x25819b);
@@ -85,6 +89,7 @@ static void roomStationery(void){
     }
 
     item("マグカップ",15.5f,4.8f,-15.5f,4.8f,8.8f,1200);
+    items[total-1].sound=FX_CHINA;
     rod(0,-4.8f,0,0,-4.48f,0,5.25f,5.25f,0xa77647|WOOD);
     rod(0,-4.48f,0,0,-4.12f,0,3.4f,3.94f,0xc74736);
     rod(0,-4.12f,0,0,4.42f,0,3.94f,4.23f,0xed674c);
@@ -116,6 +121,7 @@ static void roomLegs(float x,float z,float y,float floorY,float spread,float r,u
 }
 static void roomDesk(void){
     item("本の山",41,4.5f,-18,7.3f,11.8f,1300);
+    items[total-1].sound=FX_PAPER;
     roomBook(0,-4.5f,0,22,3.1f,28,0x376794);
     roomBook(1,-1.4f,.2f,20,2.55f,26,0xe46145);
     roomBook(-.8f,1.15f,.7f,17,3.35f,23,0xf8b642);
@@ -125,6 +131,7 @@ static void roomDesk(void){
     box(2,2.87f,12.7f,1.35f,.08f,3.28f,0xd85349);
 
     item("デスクライト",-42,18,-20,10,15,1400);
+    items[total-1].sound=FX_METAL;
     rod(0,-18,0,0,-16.3f,0,8.3f,7.8f,0x277f86);
     rod(0,-16.3f,0,0,-15.5f,0,7.8f,5.4f,0x38a4aa);
     rod(0,-15.5f,0,0,-13,0,1.62f,1.62f,0x264557);
@@ -142,6 +149,7 @@ static void roomDesk(void){
     ball(9.53f,9,0,6.5f,6.5f,6.5f,0xfff7c7);
 
     item("椅子",21,-25,49,15,23,1400);
+    items[total-1].sound=FX_WOOD;
     roomLegs(17,15,-4,-47,3.3f,2.55f,0xa87046|WOOD);
     roundbox(0,-4,0,43,4.8f,40,2.4f,0xbe8251|WOOD);
     roundbox(0,-.5f,-1,41,5.2f,36,2.55f,0x619c89);
@@ -154,6 +162,7 @@ static void roomDesk(void){
     for(int i=-1;i<=1;i+=2)ball(i*18,30,22.5f,1.7f,1.7f,.55f,0x814d2d|WOOD);
 
     item("机",0,-36,0,22,34,1800);
+    items[total-1].sound=FX_WOOD;
     roundbox(0,34,0,130,4,72,1.6f,0xe7b778|WOOD);
     roomLegs(57,28,32,-36,3.4f,3.35f,0xb7804b|WOOD);
     for(int i=-1;i<=1;i+=2)box(57*i,27,0,3,10,56,0xb97e47|WOOD);
@@ -168,6 +177,7 @@ static void roomDesk(void){
 
 static void roomPlant(void){
     item("観葉植物",-150,-19,-143,27,29,1700);
+    items[total-1].sound=FX_LEAF;
     rod(0,-53,0,0,-50,0,17,19,0xc76644);
     rod(0,-50,0,0,-23,0,13,18.5f,0xe78158);
     rod(0,-25,0,0,-21,0,19,19,0xf1a06b);
@@ -189,6 +199,7 @@ static void roomPlant(void){
 
 static void roomFurniture(void){
     item("スツール",-108,-50,-38,26,25,1300);
+    items[total-1].sound=FX_WOOD;
     roomLegs(11,11,1,-22,4,2.4f,0xac703e|WOOD);
     rod(0,-2,0,0,2,0,21,22,0x995832|WOOD);
     rod(0,1,0,0,16,0,23,23,0xe59936);
@@ -199,6 +210,7 @@ static void roomFurniture(void){
     roomPlant();
 
     item("フロアライト",97,9,-149,35,32,1300);
+    items[total-1].sound=FX_METAL;
     rod(0,-81,0,0,-77,0,18,16,0x475a56);
     rod(0,-77,0,0,-71,0,8,3,0xb68036);
     rod(0,-71,0,0,62,0,1.66f,1.66f,0xb77d38);
@@ -211,6 +223,7 @@ static void roomFurniture(void){
     ball(8,23,0,3.2f,4.4f,3.2f,0xd1a955);
 
     item("ローテーブル",-5,-52,-79,39,42,1500);
+    items[total-1].sound=FX_WOOD;
     roomLegs(38,14,14,-19,4.8f,3.2f,0x965b33|WOOD);
     roundbox(0,16,0,99,5.7f,48,2.8f,0xc38b53|WOOD);
     roundbox(0,-5,0,80,3,31,1.44f,0xae7043|WOOD);
@@ -229,6 +242,7 @@ static void roomFurniture(void){
 
 static void roomShelf(void){
     item("本棚",175,0,-186,50,51,2100);
+    items[total-1].sound=FX_WOOD;
     const uint oak=0xb77d4a|WOOD, birch=0xd29d64|WOOD;
     box(0,1,-17,94,141,2,0x895737|WOOD);
     for(int i=-1;i<=1;i+=2)roundbox(45.5f*i,0,0,3,144,37,.7f,oak);
@@ -270,6 +284,7 @@ static void roomShelf(void){
 
 static void roomSofa(void){
     item("ソファ",-18,-30,-155,80,90,2400);
+    items[total-1].sound=FX_CLOTH;
     roomLegs(79,29,-30,-41,2.9f,3.55f,0x73482e|WOOD);
     roundbox(0,-22,0,180,19,82,7,0x287977);
     roundbox(0,7,-32,180,66,21,9.5f,0x317f7e);
@@ -293,10 +308,12 @@ static void roomSofa(void){
 static void roomInterior(void){
     for(int j=0;j<6;j++){
         item("床板",0,-74,123.75f-62.5f*j,0,0,0);
+        items[total-1].sound=FX_WOOD;
         box(0,0,0,510,4,62.48f,0xcf9765|WOOD);
     }
     /* Woven rug with a double border. */
     item("ラグ",-5,-71,-93,0,0,0);
+    items[total-1].sound=FX_CLOTH;
     roundbox(0,0,0,222,1.8f,145,.87f,0xf2d4a1);
     for(int s=-1;s<=1;s+=2){
         for(int i=0;i<2;i++){
@@ -316,6 +333,7 @@ static void roomInterior(void){
     box(0,-112.5f,4,510,10,4,0xfff4db);
 
     item("窓",-149,67,-216,0,0,0);
+    items[total-1].sound=FX_GLASS;
     const uint cream=0xfff6df;
     box(0,0,-2.5f,145,138,3,cream);
     box(0,0,-.5f,135,129,1.3f,0xa6e6f9);
@@ -340,6 +358,7 @@ static void roomInterior(void){
     }
 
     item("額縁",-11,75,-217,0,0,0);
+    items[total-1].sound=FX_WOOD;
     box(0,0,0,101,75,4,0x9a6844|WOOD);
     box(0,0,2,96,70,.5f,cream);
     box(0,0,2.33f,84,58,.41f,0xffd8a4);
@@ -351,6 +370,7 @@ static void roomInterior(void){
     box(9,-20,4.4f,12,1.6f,.49f,0xffd689);
 
     item("時計",164,113,-215,0,0,0);
+    items[total-1].sound=FX_WOOD;
     rod(0,0,-4,0,0,0,20,20,0x8e643f|WOOD);
     rod(0,0,0,0,0,1,17.6f,17.6f,cream);
     for(int i=0;i<12;i++){

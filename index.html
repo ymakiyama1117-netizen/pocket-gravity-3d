@@ -158,7 +158,7 @@ const env={
   ink(c,a,b)
  }
 }
-const file=await fetch('journey.wasm?v=7.2.1')
+const file=await fetch('journey.wasm?v=7.3')
 if(!file.ok)throw Error(file.status)
 app=(await WebAssembly.instantiate(await file.arrayBuffer(),{env})).instance.exports
 mem=new Uint8Array(app.memory.buffer)

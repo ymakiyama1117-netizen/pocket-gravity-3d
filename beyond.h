@@ -87,6 +87,7 @@ static void companion(V p,float r,int serial){
     /* The gate is one half of the object's model diameter. As for a
        destination, shattering only reserves the gain for future grains. */
     item(names[style],p.x,p.y,p.z,r,r*1.68f,(style?98:62)+key%27);
+    items[total-1].sound=style==0?FX_STAR:style<=2?FX_NEBULA:FX_GALAXY;
     ball(0,0,0,2*r,2*r,2*r,c);
     items[total-1].radius=r;
 }
@@ -140,6 +141,7 @@ static void exoSystem(void){
             V at=openOrbit(angle,len,base*z,radius,5+p->style);
             satellites[total]=(Companion){0,0,5+p->style,id};
             item(p->name,at.x,at.y,at.z,radius,base*(.77f+.29f*k),64+id%27);
+            items[total-1].sound=FX_PLANET;
             ball(0,0,0,2*radius,2*radius,2*radius,0xffffff);
             items[total-1].radius=radius;
         }
@@ -155,6 +157,7 @@ static void exoSystem(void){
         V at=openOrbit(ang,side,1180+158*(slot-45),r,5+p->style);
         satellites[total]=(Companion){0,0,5+p->style,id};
         item(p->name,at.x,at.y,at.z,r,101+46*k,79+id%27);
+        items[total-1].sound=FX_PLANET;
         ball(0,0,0,2*r,2*r,2*r,0xffffff);
         items[total-1].radius=r;
     }
@@ -171,6 +174,7 @@ static void exoSystem(void){
         V at=openOrbit(u>0?.41f:2.73f,3.45f*r,5.12f*r,r,0);
         satellites[total]=(Companion){b->tint,b->accent,0,-1};
         item(b->name,at.x,at.y,at.z,r,r*1.51f,385);
+        items[total-1].sound=FX_STAR;
         ball(0,0,0,2*r,2*r,2*r,b->tint);
         items[total-1].radius=r;
     }
@@ -228,6 +232,7 @@ static void flyOut(int idx){
     V offset=deepPath(718*cs(a),718*sn(a),3100);
     item(beacon->name,offset.x,offset.y,offset.z,500,756,
          beacon->kind==0?2320:2860);
+    items[total-1].sound=beacon->kind==0?FX_STAR:beacon->kind<=4?FX_NEBULA:FX_GALAXY;
     ball(0,0,0,1000,1000,1000,0xffffff);
     items[0].radius=500;required=1;hub=0;
     companions(offset);

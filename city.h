@@ -44,6 +44,7 @@ static void streetSpan(float z){
 static void streetGardens(void){
     for(int s=-1;s<=1;s+=2){
         streetItem(s<0?"西の農地":"東の農地",0,0,0,22,4,510);
+        items[total-1].sound=FX_LEAF;
         streetBox(65*s,-.115f,-10,4.3f,.22f,131,0x74818a);
         streetBox(0,-.129f,-10+64*s,134,.231f,4.3f,0x74818a);
         streetBox(40*s,.083f,25,44,.077f,2.603f,0xaaae93);
@@ -100,6 +101,7 @@ static void streetGardens(void){
     }
     /* A mill with four tapered canvas sails. */
     streetItem("風車",0,0,0,10,6,490);
+    items[total-1].sound=FX_WOOD;
     float wx=38,wz=27;
     streetPole(wx,.11f,wz,wx,9.21f,wz,3.82f,2.46f,0xffedc3);
     streetPole(wx,9.21f,wz,wx,12.56f,wz,3.1f,.19f,0xb14637);
@@ -127,7 +129,10 @@ static void streetGardens(void){
     }
     /* Uneven orchard rows and pocket gardens inside the perimeter. */
     for(int j=0;j<54;j++){
-        if(j%6==0)streetItem("庭木",0,0,0,9,2.4f,295);
+        if(j%6==0){
+            streetItem("庭木",0,0,0,9,2.4f,295);
+            items[total-1].sound=FX_LEAF;
+        }
         float a=j*1.91f,x,z;
         int s=(j&1)?-1:1;
         if(j<16){x=s*(20.8f+(j/2)*5.5f);z=-68.5f+1.3f*cs(a);}
@@ -228,6 +233,7 @@ static void streetAxle(float x,float z,float r,uint hubColor){
 static void streetCoupe(float x,float z){
     const uint red=0xf34232, black=0x1f2d45, trim=0xfff6df;
     streetItem("スポーツカー",x,.667f,z,1.42f,1.98f,850);
+    items[total-1].sound=FX_METAL;
     streetSoft(0,.302f,0,4.163f,.286f,1.947f,.129f,black);
     streetSoft(-.034f,.551f,0,4.28f,.702f,1.925f,.276f,red);
     streetSoft(-.267f,.919f,0,2.46f,.773f,1.634f,.343f,0x284b62);
@@ -257,6 +263,7 @@ static void streetCoupe(float x,float z){
 static void streetBus(float x,float z){
     const uint aqua=0x23acaa,ivory=0xfff1cc,navy=0x22425e;
     streetItem("ミニバス",x,1.319f,z,2.61f,2.98f,1080);
+    items[total-1].sound=FX_METAL;
     streetSoft(0,1.324f,0,5.846f,2.273f,2.118f,.347f,aqua);
     streetSoft(0,1.753f,0,5.854f,1.576f,2.124f,.289f,ivory);
     streetSoft(0,1.754f,0,5.926f,1.133f,2.197f,.173f,navy);
@@ -291,6 +298,7 @@ static void streetBus(float x,float z){
 static void streetDelivery(float x,float z){
     const uint green=0x5ba54c,silver=0xd5dfdf,frame=0x253952;
     streetItem("配送トラック",x,1.556f,z,3.28f,3.29f,1100);
+    items[total-1].sound=FX_METAL;
     streetBox(0,.567f,0,5.596f,.364f,1.916f,frame);
     streetSoft(1.989f,1.373f,0,1.966f,2.14f,2.18f,.273f,green);
     streetSoft(2.06f,1.848f,0,1.909f,1.03f,2.218f,.188f,frame);
@@ -318,6 +326,7 @@ static void streetTaxi(float x,float z){
     int dir=-1;
     uint paint=0xffb632;
     streetItem("タクシー",x,.76f,z,2.05f,2.18f,840);
+    items[total-1].sound=FX_METAL;
     uint trim=0x25354a,glass=0x365875;
     streetSoft(0,.39f,0,3.96f,.33f,1.76f,.145f,trim);
     streetSoft(0,.676f,0,4.10f,.79f,1.82f,.305f,paint);
@@ -473,6 +482,7 @@ static void streetTree(float x,float z,float h,int species){
     static const char *names[]={"桜の木","イチョウ","モミの木","ポプラ","ケヤキ","カエデ","ヤシの木","シダレヤナギ"};
     streetItem(names[species],x,h*.5f,z,species<2?1.43f:1.81f,
                species<2?1.39f:1.69f,710);
+    items[total-1].sound=FX_LEAF;
     streetBox(0,.157f,0,1.213f,.119f,.937f,0xb8b9ad);
     streetBox(0,.217f,0,1.052f,.027f,.803f,0x916444);
     const uint bark=species==0?0x674132:species==6?0x916441:0x725039;
@@ -557,6 +567,7 @@ static void streetTree(float x,float z,float h,int species){
 }
 static void streetLamp(float x,float z,int sign,int withSign){
     streetItem("街灯",x,2.37f,z,2.42f,1.28f,700);
+    items[total-1].sound=FX_METAL;
     uint steel=0x526379;
     streetPole(0,.11f,0,0,4.48f,0,.103f,.061f,steel);
     streetPole(0,.11f,0,0,.59f,0,.169f,.127f,steel);
@@ -635,6 +646,7 @@ static void streetHouse(float x,float z,uint paint,uint tile){
    break away independently of the already-absorbed building. */
 static void streetPath(void){
     streetItem("花壇",2.706f,.524f,-5.22f,1.53f,.74f,590);
+    items[total-1].sound=FX_LEAF;
     streetBox(0,.264f,0,3.686f,.345f,1.021f,0xad603e);
     streetBox(0,.427f,0,3.812f,.102f,1.147f,0xdf8558);
     streetBox(0,.472f,0,3.579f,.083f,.909f,0x704a34);
@@ -645,10 +657,12 @@ static void streetPath(void){
         streetRound(x+.04f,y,.016f,.262f,.206f,.236f,j%3==0?0xf86552:j%3==1?0xffbf34:0xfff3b2);
     }
     streetItem("生け垣",-3.675f,.567f,-8.361f,1.83f,1.09f,640);
+    items[total-1].sound=FX_LEAF;
     streetBox(0,.293f,0,.943f,.409f,6.835f,0xada89b);
     for(int j=0;j<6;j++)
         streetSoft(0,.818f,-2.733f+j*1.097f,1.028f,.92f,1.163f,.316f,j%2?0x529744:0x4a8b53);
     streetItem("ポスト",-2.605f,.819f,-4.942f,1.6f,.94f,680);
+    items[total-1].sound=FX_METAL;
     streetPole(0,.108f,0,0,.31f,0,.39f,.379f,0x534e4b);
     streetPole(0,.31f,0,0,1.383f,0,.288f,.288f,0xe24831);
     streetPole(0,1.383f,0,0,1.493f,0,.372f,.376f,0xc9342a);
@@ -664,6 +678,7 @@ static void streetPath(void){
 static void streetStop(void){
     const uint navy=0x28495e;
     streetItem("バス停",-4.368f,1.457f,5.939f,1.98f,1.08f,710);
+    items[total-1].sound=FX_METAL;
     streetPole(-1.548f,.119f,0,-1.548f,.278f,0,.359f,.294f,0x727f87);
     streetPole(-1.548f,.262f,0,-1.548f,2.614f,0,.069f,.056f,navy);
     streetPole(-1.548f,2.53f,-.059f,-1.548f,2.53f,.124f,.446f,.447f,0x178c95);
@@ -680,6 +695,7 @@ static void streetStop(void){
     for(int j=-1;j<=1;j++)streetBox(.17f,.62f,.189f*j,2.465f,.11f,.151f,0xc87a46);
     streetBox(.17f,1.03f,.327f,2.465f,.252f,.106f,0xde9b51);
     streetItem("信号機",9.173f,2.662f,-3.126f,3.19f,1.443f,780);
+    items[total-1].sound=FX_METAL;
     streetPole(0,.128f,0,0,5.169f,0,.132f,.086f,0x546478);
     streetPole(0,4.641f,0,1.994f,4.641f,0,.082f,.078f,0x546478);
     streetSoft(2.05f,4.604f,.091f,1.583f,.613f,.253f,.106f,navy);

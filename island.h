@@ -27,6 +27,7 @@ static void isleGroup(const char *name,V center,int forest,int count){
     isleOrigin=isleLocal(center);
     V p=add(land->pos,isleOrigin);
     item(name,p.x,p.y,p.z,gate,gain,count);
+    if(forest)items[total-1].sound=FX_LEAF;
 }
 static void isleTri(V a,V b,V c,uint color){
     tri3(isleWorld(a),isleWorld(b),isleWorld(c),color);
@@ -463,6 +464,7 @@ static void isleFort(V p){
 static void islePort(void){
     float x=isleCoast(0)+1;
     isleGroup("港の桟橋",v(x+11,0,-10),0,480);
+    items[total-1].sound=FX_WOOD;
     isleBox(x-2,-.76f,-10,16,2.6f,34,0xa5a392);
     isleBox(x+19,-1,-23,30,2.6f,5,0x8b8e89);
     isleBox(x+29,-1,-19,8,2.6f,10,0xb5ac94);
@@ -472,6 +474,7 @@ static void islePort(void){
                                      (k+i)%3==1?0x2d8299:k==1?0xe7a546:0xd8683b);
     }
     isleGroup("帆船",v(x+16,3,-7),0,330);
+    items[total-1].sound=FX_CLOTH;
     for(int i=0;i<3;i++){
         float u=x+14+i*2,z=-15+i*8;
         isleBox(u,-.6f,z,10,1.95f,3.85f,i==0?0xd74737:0xf7f1df);
@@ -520,6 +523,7 @@ static void isleBuild(int id,const char *name,float x,float z,float widthM,
                       float gate,float gain,int count){
     terrain[id]=total;
     item(name,x,0,z,gate,gain,count);
+    items[total-1].sound=FX_LAND;
     isleOrigin=v(0,0,0);
     isleID=id;isleScale=widthM/430;
     isleN=id?96:128;isleR=id?14:20;
