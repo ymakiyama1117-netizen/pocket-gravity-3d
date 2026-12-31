@@ -25,7 +25,7 @@ static const char material_fs[]=
 " if(mat>8.){"
 "   c=planet(n,mat-8.);"
 "   float rim=pow(1.-clamp(dot(n,view),0.,1.),2.7);"
-"   if(mat<12.5)c=c*(.35+.8*lam)+vec3(.24,.55,.95)*rim*.65;"
+"   if(mat!=13.)c=c*(.35+.8*lam)+vec3(.24,.55,.95)*rim*.65;"
 "   else c=c*1.1+rim*.26;"
 " }else if(mat==4.){"
 "   vec2 h=abs(uv*2.-1.);"
@@ -53,7 +53,7 @@ static Vertex buf3[BATCH];
 static int nv,all,mode;
 static float ss,cc;
 extern void gpu(const char*,const char*,const char*,const char*,const char*,const char*,unsigned char*);
-extern void begin(float t,float fx,float x,float y,float radius,float dist,float px,float py,float pz,float heat,float tilt,int stage,int sunk,float fade,float time);
+extern void begin(float t,float fx,float x,float y,float radius,float dist,float px,float py,float pz,float heat,float tilt,int stage,int sunk,float fade,float time,void *peeling,V *axes);
 extern void mesh(Vertex*,int count,int mode,int offset);
 extern void display(int start,int count,float cut);
 extern void horizon(void);
@@ -106,7 +106,7 @@ static void loaf(Part *p){
 }
 static void revolve(Part *p){
     int planet=(p->color>>24)>8;
-    int count=planet?56:stage==1?12:20,rows=count/2;
+    int count=planet?56:stage<=1&&p>=parts+items[street].start?12:20,rows=count/2;
     V prev[57],normals[57],h=p->half;
     for(int i=0;i<=rows;i++){
         float a=PI*(i/(float)rows-.5f);
@@ -124,7 +124,7 @@ static void revolve(Part *p){
 static void barrel(Part *p){
     V d=sub(p->q,p->p),axis=unit(d),u=perp(axis),w=cross(axis,u);
     float slope=(p->a-p->b)/max(.00001f,len(d));
-    int steps=stage==0?24:12;
+    int steps=stage==0&&p<parts+items[street].start?24:12;
     V a={0},b={0},n={0};
     for(int i=0;i<=steps;i++){
         float t=TAU*i/steps;
@@ -151,21 +151,28 @@ static void gable(Part *p){
 }
 static int shadowStart[MAX_ITEMS],shadowVerts[MAX_ITEMS];
 static void footprint(Item *o){
-    if(stage==1&&o==items+shore){
-        for(int i=0;i<trees;i++){
+    int id=(int)(o-items);
+    if(stage<2&&id>=shore&&id<islandEnd[0]){
+        for(int i=treeStart[id];i<treeEnd[id];i++){
             Copse t=copse[i];
+            if(!stage){t.p=mul(sub(t.p,lot),100);t.width*=100;}
             float r=t.width*1.46f;
             V p=t.normal;
             V u=v(r,-r*p.x/p.y,0),w=v(0,-r*p.z/p.y,r);
-            V a=add(add(t.p,v(0,.095f,0)),sub(mul(u,.26f),mul(w,.19f)));
+            V a=add(add(t.p,v(0,stage?.095f:9.5f,0)),sub(mul(u,.26f),mul(w,.19f)));
             flat(sub(sub(a,u),w),sub(add(a,u),w),add(add(a,u),w),add(sub(a,u),w),v(0,1,0),0x04400000);
         }
         return;
     }
-    if(stage>1||!o->pieces||(!stage&&o-items>=street)||(stage==1&&((o-items)<street||(o-items)>=shore)))return;
-    if(stage==1&&o->pos.y<=0)return;
-    int table=stage==0&&o-items<7;
-    float y=stage==0?(table?.025f:-71.70f):(o->pos.y>1?.154f:.048f);
+    if(stage>1||!o->pieces||(id>=interior&&id<street)||id>=shore)return;
+    int table=id<7;
+    float y=table?.025f:-71.70f;
+    if(id>=street){
+        float k=stage?1:100;
+        float height=o->pos.y/k+(stage?0:lot.y);
+        if(height<=0||o->radius>23*k)return;
+        y=k*((height>1?.154f:.048f)-(stage?0:lot.y));
+    }
     float x=0,z=0;
     for(int i=o->start;i<o->end;i++){
         Part *p=&parts[i];V d=p->p;float rx=p->half.x,rz=p->half.z;
@@ -192,7 +199,7 @@ static void geometry(void){
     all=nv=0;mode=1;mesh(buf3,0,3,0);
     for(int i=0;i<total;i++){
         Item *o=&items[i];o->first=all+nv;
-        int skip=o->broken||(stage==1&&i>shore);
+        int skip=o->broken||(stage<2&&i>=islandEnd[0]);
         for(int j=o->start;!skip&&j<o->end;j++){
             Part *p=&parts[j];
             if(p->shape==ROD)barrel(p);
@@ -228,6 +235,7 @@ static void particles(void){
     V eye=add(focus,mul(v(0,ss,cc),cam));
     for(int i=0;i<n;i++){
         Shard *s=&shards[i];
+        if(s->waiting)continue;
         float f=.51f*s->edge*(1-.38f*sat((s->age-s->delay)/s->duration));
         f=max(f,cam*.00165f);
         float b=s->spin*s->age,a=s->angle+b;
@@ -241,6 +249,7 @@ static void particles(void){
     flush3();mode=2;
     for(int i=0;i<n;i++){
         Shard *s=&shards[i];
+        if(s->waiting)continue;
         if(s->spin>3&&s->age>s->delay+.2f){
             if(nv+2>BATCH)flush3();
             put(s->pos,v(0,1,0),s->color|0x06000000,0);
@@ -254,15 +263,15 @@ static void render(void){
     ss=tiltNow;
     cc=__builtin_sqrtf(1-ss*ss);
     V h=project(player);
-    begin(spinTime,focal,h.x,H-h.y,h.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse,ss,stage,sunk,stage==3&&items[earth].broken,clock_s);
+    begin(spinTime,focal,h.x,H-h.y,h.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,stage==3&&items[earth].broken,clock_s,peel,atlasAxes);
     for(int i=0;i<total;i++){
         Item *o=&items[i];
         if(o->broken||!o->verts||i==earth)continue;
         if(!stage&&i>=street&&cam<126)continue;
-        if(stage==1&&i>shore)continue;
-        if(stage==1&&i==shore&&cam<27&&ab(player.x)<20&&ab(player.z)<19&&
-           !items[street+1].broken&&!items[street+2].broken)continue;
-        if(stage==2&&i<shore&&cam>1.2f)continue;
+        if(!stage&&i>=upstairs&&i<street&&cam<535)continue;
+        if(stage<2&&i>=islandEnd[0])continue;
+        if(!stage&&i>=shore&&cam<435)continue;
+        if(stage==1&&i>=shore&&cam<22&&H<W&&ab(player.x)<17&&ab(player.z)<17)continue;
         if(stage==2&&i>=shore&&len(sub(player,o->pos))-o->radius>cam*2.7f)continue;
         V a=sub(o->pos,focus);
         float d=stage==4?cam:cam-ss*a.y-cc*a.z,r=o->radius;
@@ -270,15 +279,17 @@ static void render(void){
         if(d+r<0||d-r>cam*7||r*focal/max(.001f,d)<.65f)continue;
         if(ab(a.x)-r>(d+r)*W*.5f/focal||ab(cc*a.y-ss*a.z)-r>(d+r)*H*.5f/focal)continue;
         float cut=1e15f;
-        if(home&&i>=shell&&i<street){
-            if(houseClock<2.72f)continue;
-            cut=-11.5f+5.8f*ease((houseClock-2.72f)/1.94f);
-        }
+        /* Only the roof and upstairs can occlude the playable room.
+           Move the cutaway plane with the camera while pulling back. */
+        if(!stage&&i>=upstairs&&i<street)cut=-261+.72f*(cam-535);
         display(o->first,o->verts,cut);
     }
     /* Translucent contact shadows require a complete opaque depth buffer. */
     if(stage<2)for(int i=0;i<total;i++){
-        if(stage==1&&i==shore&&cam<27&&ab(player.x)<20&&ab(player.z)<19)continue;
+        if(!stage&&i>=street&&cam<126)continue;
+        if(stage<2&&i>=islandEnd[0])continue;
+        if(!stage&&i>=shore&&cam<435)continue;
+        if(stage==1&&i>=shore&&cam<22&&H<W&&ab(player.x)<17&&ab(player.z)<17)continue;
         if(shadowVerts[i]&&!items[i].broken)display(shadowStart[i],-shadowVerts[i],1.e15f);
     }
     particles();horizon();

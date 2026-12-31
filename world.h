@@ -4,9 +4,9 @@
 #define WOOD 0x01000000u
 #define WATER 0x02000000u
 #define GROUND 0x03000000u
-#define MAX_ITEMS 250
+#define MAX_ITEMS 270
 #define MAX_PARTS 6000
-#define MAX_FACES 60000
+#define MAX_FACES 74000
 typedef struct {
     const char *name;
     V pos;
@@ -89,8 +89,13 @@ static void planetBody(const char *name,int type,V p,float radius,float gate,flo
 }
 /* The island lies on the tangent plane of the North Atlantic. */
 static const V globeCenter={0,-6371.0014f,0};
-static V toMap(V p){return v(p.x,.57357644f*p.y-.81915204f*p.z,.81915204f*p.y+.57357644f*p.z);}
-static V fromMap(V p){return v(p.x,.57357644f*p.y+.81915204f*p.z,-.81915204f*p.y+.57357644f*p.z);}
+static V atlasAxes[3];
+static void northAtlantic(void){
+    atlasAxes[0]=v(1,0,0);atlasAxes[1]=v(0,.57357644f,.81915204f);
+    atlasAxes[2]=v(0,-.81915204f,.57357644f);
+}
+static V toMap(V p){return add(mul(atlasAxes[0],p.x),add(mul(atlasAxes[1],p.y),mul(atlasAxes[2],p.z)));}
+static V fromMap(V p){return v(dot(atlasAxes[0],p),dot(atlasAxes[1],p),dot(atlasAxes[2],p));}
 static void buildGlobe(void){
     const char *lands[]={"北アメリカ","南アメリカ","アフリカ","ユーラシア","オセアニア"};
     for(int i=0;i<5;i++){
@@ -102,15 +107,30 @@ static void buildGlobe(void){
     planetBody("地球",1,globeCenter,6371,6100,13400,3900);
     hub=earth;
 }
+/* Earth's mass is already on board. Rings are part of the solid target. */
+static int saturn;
+static V belt(float r,float a){
+    return v(r*cs(a),.158f*r*cs(a)-.24f*r*sn(a),.97f*r*sn(a));
+}
 static void buildSpace(void){
-    planetBody("月",2,v(-38500,18000,9000),1737,12000,13000,1400);
-    planetBody("火星",3,v(50000,-10000,-29000),3390,17000,34000,1800);
-    planetBody("木星",4,v(-134000,-63000,-103000),69911,32500,143000,3100);
-    planetBody("青い恒星",6,v(462000,175000,-280000),240000,118000,580000,3300);
-    planetBody("太陽",5,v(-1530000,780000,670000),696340,510000,1660000,4100);
+    planetBody("月",2,v(-35000,11000,8500),1737,12000,10600,1150);
+    planetBody("水星",6,v(27000,-13000,-25000),2440,15500,13200,1250);
+    planetBody("火星",3,v(73000,21000,35700),3390,19300,17900,1470);
+    planetBody("金星",7,v(-43000,-34000,-61000),6052,23200,26100,1730);
+    planetBody("天王星",9,v(-129000,32000,29000),25362,34500,47500,2150);
+    planetBody("海王星",10,v(48000,56000,131000),24622,51500,60500,2280);
+    saturn=total;
+    planetBody("土星",8,v(239000,-68000,-71000),58232,75600,140000,3660);
+    static const uint bands[]={0x866754,0xbba074,0xf7d99a,0xe8c192,0x987558,0xe2c69f,0xb1845c};
+    for(int i=0;i<7;i++)for(int j=0;j<90;j++){
+        float a=j*TAU/90,b=(j+1)*TAU/90,lo=74100+i*8370+(i>=5?4300:0),hi=lo+7980;
+        V u=belt(lo,a),w=belt(lo,b),x=belt(hi,b),y=belt(hi,a);
+        tri3(u,w,x,bands[i]);tri3(u,x,y,bands[i]);
+    }
+    planetBody("木星",4,v(-309000,106000,-234000),69911,129000,230000,3200);
+    planetBody("太陽",5,v(-1430000,424000,356000),696340,245000,1660000,4100);
     hub=total-1;
 }
-
 #include "contact.h"
 #define HOUSE_GATE 117.f
 #define COAST_GATE 63.f
@@ -134,41 +154,76 @@ static void convertModel(int i,float k,V t,int bend){
         f->c=transform(f->c,k,t,bend);f->area*=k*k;
     }
 }
-/* Change units in place. The plot, roads, remaining props and hills keep
-   their positions and destroyed flags, including while crossing the coast. */
+/* The street, living room and upstairs share one coordinate frame. */
+static int district,remaining;
+static float bare;
+static void centreBounds(int i){
+    Item *o=&items[i];
+    V lo=v(1e12f,1e12f,1e12f),hi=mul(lo,-1);
+    for(int j=o->start;j<o->end;j++){
+        Part *p=&parts[j];V a=p->p,b=p->shape==ROD?p->q:p->p;
+        V h=p->half;
+        if(p->shape==ROD){float r=max(p->a,p->b);h=v(r,r,r);}
+        lo=v(min(lo.x,min(a.x,b.x)-h.x),min(lo.y,min(a.y,b.y)-h.y),min(lo.z,min(a.z,b.z)-h.z));
+        hi=v(max(hi.x,max(a.x,b.x)+h.x),max(hi.y,max(a.y,b.y)+h.y),max(hi.z,max(a.z,b.z)+h.z));
+    }
+    for(int j=firstFace[i];j<endFace[i];j++){
+        Facet *f=&facets[j];
+        for(int k=0;k<3;k++){
+            V a=k==0?f->a:k==1?f->b:f->c;
+            lo=v(min(lo.x,a.x),min(lo.y,a.y),min(lo.z,a.z));
+            hi=v(max(hi.x,a.x),max(hi.y,a.y),max(hi.z,a.z));
+        }
+    }
+    o->pos=mul(add(lo,hi),.5f);o->radius=.501f*len(sub(hi,lo));
+}
 static void makeStage(int s){
-    int old=stage;
-    stage=s;sunk=0;earth=hub=-1;required=0;home=s==1;houseClock=0;
+    stage=s;sunk=0;earth=hub=saturn=-1;required=home=remaining=district=0;
+    houseClock=bare=0;
     if(!s||s>=3)total=np=nf=0;
-    if(s<=2){
-        if(!s||old>1||s==old||(!old&&!total)){
-            total=np=nf=0;buildRoom();interior=hub+1;
-            /* The same roads and buildings can already be seen past the
-               cutaway as the last pieces of furniture spiral in. */
-            street=total;
-            streetGrid();streetOffice(0,-28.357f,16.2f,10.716f,5,0);
-            streetPath();streetCoupe(4,-.15f);
-            for(int j=street;j<total;j++)convertModel(j,100,mul(lot,-100),0);
+    if(!s){
+        northAtlantic();buildRoom();interior=hub+1;address();
+        int roomGoal=hub;
+        buildCity();shore=total;hub=roomGoal;
+        for(int i=street;i<shore;i++){
+            if(!items[i].pos.x&&!items[i].pos.y&&!items[i].pos.z)centreBounds(i);
+            convertModel(i,100,mul(lot,-100),0);
         }
-        if(s==1||(s==2&&old!=1)){
-            np=items[street].start;nf=firstFace[street];total=street;
-            for(int i=0;i<total;i++)convertModel(i,.01f,lot,0);
-            address();buildCity();shore=total;buildIslands();
+        buildIslands();
+        for(int j=0;j<6;j++)for(int i=terrain[j]+1;i<islandEnd[j];i++)centreBounds(i);
+        for(int i=shore;i<islandEnd[0];i++)convertModel(i,100,mul(lot,-100),0);
+    }
+    if(s==1){
+        for(int i=0;i<islandEnd[0];i++)convertModel(i,.01f,lot,0);
+        hub=terrain[0];
+    }
+    if(s==2){
+        for(int i=0;i<total;i++){
+            convertModel(i,.001f,v(0,0,0),i>=shore);
+            if(i>=shore)centreBounds(i);
         }
-        if(s==2){
-            for(int i=0;i<total;i++)convertModel(i,.001f,v(0,0,0),i>=shore);
-            hub=total-1;
-        }
+        hub=terrain[5];
     }
     if(s==3)buildGlobe();
     if(s==4)buildSpace();
     for(int i=0;i<total;i++)if(items[i].pieces)required++;
     contactBounds();
 }
+static int surfaceCount(void){
+    int start=stage==1?street:stage==2?terrain[district]+1:0;
+    int stop=stage<3?islandEnd[district]:stage==3?earth:hub;
+    int count=0;
+    for(int i=start;i<stop;i++){
+        if(stage==1&&i==shore)continue;
+        if(!items[i].broken&&items[i].pieces)count++;
+    }
+    return count;
+}
 static int live(int i){
-    if(items[i].broken||!items[i].pieces)return 0;
+    if(items[i].broken||!items[i].pieces||home)return 0;
     if(!stage)return i<interior;
-    if(stage==1)return !home&&i>=street&&i<shore;
-    if(stage==2)return i>=shore;
-    return !items[i].land||!items[earth].broken;
+    if(stage==1)return i>=street&&i!=shore&&i<islandEnd[0];
+    if(stage==2)return i==terrain[district]?bare>=1.20f:i>terrain[district]&&i<islandEnd[district];
+    if(stage==3)return i!=earth||bare>=1.5f;
+    return i!=hub||bare>0;
 }

@@ -3,12 +3,30 @@
    masses are scaled about sea level, preserving the road surface at home. */
 #ifndef POCKET_GRAVITY_ISLAND_H
 #define POCKET_GRAVITY_ISLAND_H
+/* Every island owns a contiguous interval. The first item is bare land;
+   all following items keep their own contact surfaces and broken flags. */
+static int terrain[6],islandEnd[6];
+static int treeStart[MAX_ITEMS],treeEnd[MAX_ITEMS];
 static float isleScale;
+static V isleOrigin;
 static int isleID,isleN,isleR;
 static V isleGrid[129][23];
 
-static V isleWorld(V a){
+static V isleLocal(V a){
     return v(a.x*isleScale,(a.y+1.4f)*isleScale-1.4f,a.z*isleScale);
+}
+static V isleWorld(V a){
+    return sub(isleLocal(a),isleOrigin);
+}
+/* The modelling helpers take coordinates on the reference island. Use
+   each group's own centre for culling and the radial fragment kick. */
+static void isleGroup(const char *name,V center,int forest,int count){
+    Item *land=&items[terrain[isleID]];
+    float gate=isleID?land->gate*.9f:(forest?25:20);
+    float gain=isleID?land->gate*.12f:(forest?7:5);
+    isleOrigin=isleLocal(center);
+    V p=add(land->pos,isleOrigin);
+    item(name,p.x,p.y,p.z,gate,gain,count);
 }
 static void isleTri(V a,V b,V c,uint color){
     tri3(isleWorld(a),isleWorld(b),isleWorld(c),color);
@@ -159,8 +177,20 @@ static void isleLand(void){
     for(int i=0;i<=isleR;i++)isleGrid[isleN][i]=isleGrid[0][i];
     V center=v(0,isleID<4?-.27f:isleAltitude(0,-10,0,99),-10);
     for(int j=0;j<isleN;j++){
-        uint mid=isleID>=4?0x999482:0x84ac60;
-        isleTri(center,isleGrid[j+1][0],isleGrid[j][0],mid|GROUND);
+        /* Continue meadow colours under the town. Removing pavements
+           exposes a continuous valley instead of a rectangular platform. */
+        V edgeA=isleGrid[j][0],edgeB=isleGrid[j+1][0];
+        int rows=isleID<4?6:1;
+        V lastA=center,lastB=center;
+        for(int k=1;k<=rows;k++){
+            float t=k/(float)rows;
+            V a=add(center,mul(sub(edgeA,center),t));
+            V b=add(center,mul(sub(edgeB,center),t));
+            uint c=isleColor(j,0,lastA,a,b);
+            isleTri(lastA,b,a,c);
+            if(k>1)isleTri(lastA,lastB,b,c);
+            lastA=a;lastB=b;
+        }
         for(int i=0;i<isleR;i++){
             V a=isleGrid[j][i],b=isleGrid[j+1][i];
             V c=isleGrid[j+1][i+1],d=isleGrid[j][i+1];
@@ -180,27 +210,30 @@ static float isleRandom(void){
 }
 /* Contact patches lie in the local hillside plane, outside the solids. */
 typedef struct { V p,normal;float width; } Copse;
-static Copse copse[1024];
+/* At most 1024 local trees plus five islands of 1790 / 15 trees. */
+static Copse copse[1024+5*120];
 static int trees;
-static int isleTree(V p,float density,V normal){
-    float moisture=.54f+.32f*sn(.062f*p.x+.071f*p.z);
-    int fir=isleRandom()<sat(.32f+.017f*p.y+.22f*moisture);
+typedef struct { V p,normal;float density;uint seed;int fir,group; } IsleRoot;
+static void isleTree(IsleRoot *root){
+    V p=root->p;
+    float density=root->density;
+    int fir=root->fir;
+    isleSeed=root->seed;
     float h=(isleID?11:7.3f)*(.63f+isleRandom()*.85f+.33f*density);
     float width=h*(fir?.318f:.465f)*(.81f+.34f*isleRandom());
-    if(!isleID&&trees<1024)copse[trees++]=(Copse){p,normal,width};
+    V basePoint=add(items[terrain[isleID]].pos,isleLocal(p));
+    copse[trees++]=(Copse){basePoint,root->normal,width*isleScale};
     float angle=TAU*isleRandom();
     V tip=add(p,v(width*.24f*cs(angle),h,width*.21f*sn(angle)));
     uint leaf=fir?isleMix(0x124f48,0x3f8a47,isleRandom()):isleMix(0x398247,0x99bb42,isleRandom());
     if(!fir&&isleRandom()<.063f)leaf=isleMix(0xcd6c2c,0xf1bd3c,isleRandom());
     uint dark=isleMix(0x0e3d33,leaf,.42f);
     uint light=isleMix(leaf,0xe0e96c,.16f+.12f*isleRandom());
-    int faces=0;
-    if(!isleID){
+    {
         float d=width*.116f;
         V a=add(p,v(-d,-.7f,d)),b=add(p,v(d,-.7f,d)),c=add(p,v(0,-.7f,-d));
         V end=add(p,v(.12f*d,h*.63f,-d));
         isleTri(a,b,end,0x704728);isleTri(c,a,end,0x57402a);isleTri(b,c,end,0x54452d);
-        faces+=3;
     }
     if(fir){
         int layers=isleID?2:3;
@@ -214,7 +247,6 @@ static int isleTree(V p,float density,V normal){
             }
             for(int j=0;j<6;j++)
                 isleTri(edge[j],apex,edge[(j+1)%6],isleMix(dark,light,.21f+.64f*f+.14f*isleRandom()));
-            faces+=6;
         }
     }else{
         /* The two rings are offset and skewed, producing broad asymmetric
@@ -238,7 +270,6 @@ static int isleTree(V p,float density,V normal){
                 isleTri(skirt[k],low,skirt[j],dark);
             }
         }
-        faces+=sides*(isleID?3:4);
         if(!isleID){
             /* A lateral spray breaks up the outline of the sun-facing
                crown. Its position follows the leaning trunk. */
@@ -256,17 +287,14 @@ static int isleTree(V p,float density,V normal){
                 isleTri(a,top,b,j==1?light:leaf);
                 isleTri(a,b,base,dark);
             }
-            faces+=8;
         }
     }
-    return faces;
 }
 
 static void isleWoods(void){
     isleSeed=0xad1423u+isleID*19;
-    if(!isleID)trees=0;
     int budget=isleID?1790:23900;
-    static V roots[1024];
+    static IsleRoot roots[1024];
     int placed=0,tries=isleID?4500:18000;
     while(tries-->0&&budget>=35&&placed<1024){
         int j=(int)(isleRandom()*isleN),i=(int)(isleRandom()*(isleR-4));
@@ -289,12 +317,52 @@ static void isleWoods(void){
         float sep=(isleID?7.f:4.25f)*(1.24f-.45f*density);
         int crowded=0;
         for(int k=0;k<placed;k++){
-            V q=sub(roots[k],p);
+            V q=sub(roots[k].p,p);
             if(q.x*q.x+q.z*q.z<sep*sep){crowded=1;break;}
         }
         if(crowded)continue;
-        roots[placed++]=p;
-        budget-=isleTree(p,density,unit(normal));
+        float moisture=.54f+.32f*sn(.062f*p.x+.071f*p.z);
+        int fir=isleRandom()<sat(.32f+.017f*p.y+.22f*moisture);
+        /* Reserve faces before batching the trees by location. Every
+           crown has its own seed and a trunk attached to the slope. */
+        roots[placed++]=(IsleRoot){p,unit(normal),density,isleSeed^0xacd67bf3u,fir,0};
+        budget-=3+(fir?(isleID?12:18):(isleID?15:32));
+    }
+    /* Fit eight stands to the actual distribution of accepted roots.
+       Begin around the compass, then let valleys pull the centroids. */
+    static const char *const names[]={
+        "東の森","南東の森","南の森","南西の森",
+        "西の森","北西の森","北の森","北東の森"
+    };
+    V center[8];
+    int count[8];
+    for(int j=0;j<8;j++)center[j]=v(120*cs(j*TAU/8),0,120*sn(j*TAU/8)-10);
+    for(int pass=0;pass<5;pass++){
+        V sum[8];
+        for(int j=0;j<8;j++){sum[j]=v(0,0,0);count[j]=0;}
+        for(int k=0;k<placed;k++){
+            V p=roots[k].p;
+            float best=1.e20f;
+            int index=0;
+            for(int j=0;j<8;j++){
+                V d=sub(p,center[j]);
+                float d2=d.x*d.x+d.z*d.z;
+                if(d2<best){best=d2;index=j;}
+            }
+            roots[k].group=index;
+            sum[index]=add(sum[index],p);
+            count[index]++;
+        }
+        for(int j=0;j<8;j++)if(count[j])center[j]=mul(sum[j],1.f/count[j]);
+    }
+    for(int j=0;j<8;j++)if(count[j]){
+        center[j].y+=isleID?6:4;
+        int pieces=300+2*count[j];
+        isleGroup(names[j],center[j],1,pieces<600?pieces:600);
+        int id=total-1;
+        treeStart[id]=trees;
+        for(int k=0;k<placed;k++)if(roots[k].group==j)isleTree(&roots[k]);
+        treeEnd[id]=trees;
     }
 }
 static void isleRibbon(V a,V b,float half,uint c){
@@ -310,17 +378,24 @@ static void isleRoad(V a,V b){
     isleRibbon(add(mul(a,.78f),mul(b,.22f)),add(mul(a,.22f),mul(b,.78f)),.11f,0xffdc83);
 }
 static void isleRoute(int j,int end,V start){
+    int crossing=!isleID&&j==66;
+    V mid=mul(add(start,isleGrid[j][crossing?2:end]),.5f);
+    isleGroup(crossing?"西の坂道":"港への道",mid,0,crossing?300:460);
     for(int i=0;i<=end;i++){
+        if(crossing&&i==3){
+            V a=isleGrid[j][2],b=isleGrid[j][5];
+            isleGroup("渓谷の橋",mul(add(a,b),.5f),0,420);
+            islePillar(a,-3,9.92f-a.y,1.53f,1.53f,0x999188);
+            islePillar(b,-3,9.92f-b.y,1.53f,1.53f,0x999188);
+        }
+        if(crossing&&i==6)isleGroup("山城への道",mul(add(start,isleGrid[j][end]),.5f),0,360);
         V q=isleGrid[j][i];q.y+=.39f;
         if(i==0)q.y=.01f;
-        if(!isleID&&j==66&&i>=2&&i<=5){
-            q.y=9.95f;
-            if(i==2||i==5)islePillar(isleGrid[j][i],-3,9.92f-isleGrid[j][i].y,1.53f,1.53f,0x999188);
-        }
+        if(crossing&&i>=2&&i<=5)q.y=9.95f;
         if(i&&i<isleR-3){
             q.y=max(q.y,(isleGrid[(j+1)%isleN][i].y+isleGrid[(j+isleN-1)%isleN][i].y)*.5f+.35f);
         }
-        if(!isleID&&j==66&&i>=3&&i<=5){
+        if(crossing&&i>=3&&i<=5){
             V edge=mul(unit(v(q.z-start.z,0,start.x-q.x)),2.49f);
             for(int s=-1;s<=1;s+=2){
                 V off=add(mul(edge,s),v(0,.68f,0));
@@ -359,6 +434,7 @@ static void isleOutcrops(void){
     }
 }
 static void isleBeacon(V p){
+    isleGroup("岬の灯台",add(p,v(0,12,0)),0,380);
     islePillar(p,-7,1,8.1f,6.2f,0x8c755d);
     for(int k=0;k<5;k++)
         islePillar(p,1+4.3f*k,5.3f+4.3f*k,4.7f-.45f*k,4.25f-.45f*k,
@@ -369,6 +445,7 @@ static void isleBeacon(V p){
     islePillar(p,30,32,.23f,.23f,0x365269);
 }
 static void isleFort(V p){
+    isleGroup("丘の城",add(p,v(0,15,0)),0,590);
     isleBox(p.x,p.y-1,p.z,24,11,20,0x826e54);
     isleBox(p.x,p.y+9,p.z,19,12,15,0xf2daa5);
     isleBox(p.x,p.y+16,p.z,11,11,10,0xffefcb);
@@ -385,6 +462,7 @@ static void isleFort(V p){
 }
 static void islePort(void){
     float x=isleCoast(0)+1;
+    isleGroup("港の桟橋",v(x+11,0,-10),0,480);
     isleBox(x-2,-.76f,-10,16,2.6f,34,0xa5a392);
     isleBox(x+19,-1,-23,30,2.6f,5,0x8b8e89);
     isleBox(x+29,-1,-19,8,2.6f,10,0xb5ac94);
@@ -393,6 +471,7 @@ static void islePort(void){
         for(int k=0;k<3;k++)isleBox(x-5+k*4,2.1f,-19+i*6,3.5f,3.4f,4.7f,
                                      (k+i)%3==1?0x2d8299:k==1?0xe7a546:0xd8683b);
     }
+    isleGroup("帆船",v(x+16,3,-7),0,330);
     for(int i=0;i<3;i++){
         float u=x+14+i*2,z=-15+i*8;
         isleBox(u,-.6f,z,10,1.95f,3.85f,i==0?0xd74737:0xf7f1df);
@@ -405,24 +484,31 @@ static void islePort(void){
 static void isleTown(void){
     int urban=isleID==3,port=isleID==1;
     float city=port?35:urban?68:47;
+    isleGroup("街の大通り",v(0,-.14f,-10),0,490);
     for(int i=-1;i<=1;i++){
         float d=.58f*city*i;
         isleBox(d,-.14f,-10,4,.32f,2*city,0x67778a);
         isleBox(0,-.14f,d-10,2*city,.32f,4,0x778794);
     }
-    for(int i=-2;i<2;i++)for(int j=-2;j<2;j++){
-        float u=(i==1?.805f:i==0?.29f:i==-1?-.29f:-.805f);
-        float w=(j==1?.805f:j==0?.29f:j==-1?-.29f:-.805f);
-        float x=u*city,z=w*city-10;
-        float f=sn(3.2f*i+4.15f*j+isleID);
-        float h=port?8+3*f:(urban?36:20)+(urban?16:10)*f;
-        float b=city*.25f;
-        isleBox(x,h*.5f-.2f,z,b,h,b*.87f,port?0xffdb99:0x4b849a);
-        isleBox(x,h,z,b+.8f,1.5f,b*.87f+.6f,port?0xcc6246:0xeaf6f8);
-        if(!port){
-            for(int k=1;k<=3;k++)
-                isleBox(x,h*k*.235f,z,b+.35f,1,b*.87f+.34f,0xc0d6d8);
-            isleBox(x,h+1.6f,z,b*.48f,2,b*.37f,0x989a96);
+    static const char *const district[]={"北西街区","北東街区","南西街区","南東街区"};
+    for(int block=0;block<4;block++){
+        int x0=block&1?0:-2,z0=block&2?0:-2;
+        V mid=v((x0+1)*city*.5475f,port?4:urban?18:10,(z0+1)*city*.5475f-10);
+        isleGroup(district[block],mid,0,port?360:urban?590:480);
+        for(int i=x0;i<x0+2;i++)for(int j=z0;j<z0+2;j++){
+            float u=(i==1?.805f:i==0?.29f:i==-1?-.29f:-.805f);
+            float w=(j==1?.805f:j==0?.29f:j==-1?-.29f:-.805f);
+            float x=u*city,z=w*city-10;
+            float f=sn(3.2f*i+4.15f*j+isleID);
+            float h=port?8+3*f:(urban?36:20)+(urban?16:10)*f;
+            float b=city*.25f;
+            isleBox(x,h*.5f-.2f,z,b,h,b*.87f,port?0xffdb99:0x4b849a);
+            isleBox(x,h,z,b+.8f,1.5f,b*.87f+.6f,port?0xcc6246:0xeaf6f8);
+            if(!port){
+                for(int k=1;k<=3;k++)
+                    isleBox(x,h*k*.235f,z,b+.35f,1,b*.87f+.34f,0xc0d6d8);
+                isleBox(x,h+1.6f,z,b*.48f,2,b*.37f,0x989a96);
+            }
         }
     }
     if(port){
@@ -432,23 +518,31 @@ static void isleTown(void){
 }
 static void isleBuild(int id,const char *name,float x,float z,float widthM,
                       float gate,float gain,int count){
+    terrain[id]=total;
     item(name,x,0,z,gate,gain,count);
+    isleOrigin=v(0,0,0);
     isleID=id;isleScale=widthM/430;
     isleN=id?96:128;isleR=id?14:20;
     isleLand();
+    if(!id){
+        isleSeed=0x8f4a7cu;
+        isleOutcrops();
+    }
     isleWoods();
     if(!id){
         isleRoute(0,17,v(65,.024f,-18.6f));
         isleRoute(66,12,v(-65,.024f,-18.6f));
         isleBeacon(isleGrid[9][14]);
         isleFort(isleGrid[66][12]);
-        isleOutcrops();
         islePort();
     }else if(id<=3)isleTown();
     else if(id==4)isleBeacon(isleGrid[23][8]);
+    islandEnd[id]=total;
 }
 
 static void buildIslands(void){
+    trees=0;
+    for(int i=0;i<MAX_ITEMS;i++)treeStart[i]=treeEnd[i]=0;
     isleBuild(0,"故郷の島",0,0,430,63,410,2800);
     isleBuild(1,"港町",-1350,-850,1800,330,1800,1650);
     isleBuild(2,"市街地",5000,-3000,7100,1600,8500,1900);

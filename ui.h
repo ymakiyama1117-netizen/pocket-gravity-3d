@@ -28,6 +28,7 @@ static int held(int dir){
     return dir>0?(up!=-1||keys[69]||keys[32]):(down!=-1||keys[81]||keys[16]);
 }
 static V controls(void){
+    if(home)return v(0,0,0);
     return v(dx+(keys[68]||keys[39])-(keys[65]||keys[37]),
              held(1)-held(-1),dy+(keys[83]||keys[40])-(keys[87]||keys[38]));
 }
@@ -51,6 +52,7 @@ void pointer(int action,int id,float x,float y){
             }
             return;
         }
+        if(home)return;
         if(hit(x,y,bx,by,35)){up=id;return;}
         if(hit(x,y,bx,by+66,35)){down=id;return;}
         if(drag==-1){
@@ -71,7 +73,7 @@ int key(int code,int pressed,int repeat){
         if(code==80||code==27)toggle();
         if(code==77)mute=!mute;
     }
-    keys[code]=pressed;
+    if(!pressed||(!home&&!repeat))keys[code]=pressed;
     return code==32||(code>=37&&code<=40)||code==16;
 }
 static void panel(float x,float y,float w,float h,float r,uint c,float a,float b){
@@ -136,7 +138,7 @@ static float textWidth(float size){
     }
     return (em+.25f)*size;
 }
-static int atHome(void){return stage==1&&home;}
+static int atHome(void){return home;}
 static int hudTarget(void){
     return !atHome()&&!won&&closest>=0&&closest<total&&
            live(closest)&&canTake(&items[closest]);
@@ -176,11 +178,27 @@ static void top(void){
     if(house){
         /* This is the house sequence's timeline. Diameter still comes
            exclusively from mass that has crossed the event horizon. */
-        f=sat(houseClock/10.8f);
+        f=sat(houseClock/5.83f);
         txt("街へ",a,t+15,11,LILAC,0,600);
         clearText();digits((int)(100*f),1);append(" %");
         fitLabel(r,t+15,r-a-31,12,ICE,2);
         clearText();append(f>=1?"街に到着":"家を吸収中");
+    }else if(stage>=1&&!won&&(stage>1||diam>=14)){
+        int island=stage==1||stage==2;
+        int space=stage==4;
+        const char *title=island?"地表の残り":space?"太陽系":"大陸の残り";
+        txt(title,a,t+15,11,LILAC,0,600);
+        int available=island?islandEnd[district]-terrain[district]-1+(stage==1?shore-street:0):space?10:5;
+        clearText();
+        if(space){digits(9-remaining+(items[hub].broken&&!n),1);append(" / 10");}
+        else{digits(remaining,1);append(island?" 区画":" / 5");}
+        fitLabel(r,t+15,max(20,r-a-55),12,ICE,2);
+        f=space?(9-remaining)/10.f:1-(float)remaining/max(1,available);
+        clearText();
+        if(!remaining&&n)append("吸収中");
+        else if(!remaining)append(island?items[terrain[district]].name:space?"太陽":"地球");
+        else if(closest>=0)append(items[closest].name);
+        else append(locked?items[nextBig].name:"吸収中");
     }else{
         const char *title=locked?"次の解禁":stage<2?"次の舞台":stage==4?"最後の目標":"目標";
         const char *goal=locked?items[nextBig].name:stage==0?"家":stage==1?sceneName[2]:
@@ -208,6 +226,11 @@ static void bearing(float x,float y,float u,float w,float size,uint col){
         baseX-.717f*size*w,baseY+.717f*size*u,col,1,0);
 }
 static void nav(void){
+    if(home){
+        panel(width*.5f-89,height-65,178,34,17,INK,.84f,0);
+        center(houseClock<2.7f?"家全体に引力が広がる":"家をまるごと吸収中",width*.5f,height-48,13,GOLD);
+        return;
+    }
     float r=wide?57:52;
     disk(mx,my,r,0);
     circle(mx,my,r*.56f,LILAC,.23f,1);
@@ -286,9 +309,9 @@ static void nav(void){
         float y=height-((width<495&&!tiny)?160:81),w=tiny?146:touch?228:272;
         panel(cx-w/2,y-18,w,36,18,INK,.83f,0);
         center(hint,cx,y,tiny?11:14,WHITE);
-    }else if(stage==2&&arrival>.2f){
+    }else if((stage==2||stage==3)&&bare>0&&!n){
         panel(cx-83,yy-52,166,32,16,INK,.82f,0);
-        center("移動で島を吸収",cx,yy-36,13,GOLD);
+        center(stage==2?"地表を一掃！":"大陸をすべて吸収！",cx,yy-36,13,GOLD);
     }else if(n&&active>=0&&active<total){
         clearText();append(items[active].name);
         append(burst>.1f?"を分解":"を吸収中");
@@ -302,6 +325,12 @@ static void nav(void){
    so the directions below are calculated separately in world axes. */
 static void directionText(V rel,float extent,float distance){
     clearText();
+    /* Over the globe, moving horizontally rolls distant coasts towards us.
+       The curvature below the horizon is not a request to descend. */
+    if(stage==3){
+        float floor=6371+.47f*diam*ease((diam-1100)/3800);
+        rel.y=-max(0,len(sub(player,globeCenter))-floor);
+    }
     float horiz=__builtin_sqrtf(rel.x*rel.x+rel.z*rel.z);
     float cutoff=max(extent*.125f,horiz*.27f);
     int side=ab(rel.x)>cutoff;
@@ -310,7 +339,9 @@ static void directionText(V rel,float extent,float distance){
     if(side)append(rel.x<0?"左":"右");
     if(depth)append(rel.z<0?"奥":"手前");
     if(side||depth)append("へ");
-    if(assisting){
+    if(stage==3&&!heightNeeded){
+        if(!at)append("地表に沿って移動");
+    }else if(assisting){
         if(at)append("　");
         append(rel.y>0?"上昇補助中":"下降補助中");
     }else if(heightNeeded||!at){
@@ -324,7 +355,13 @@ static void directionText(V rel,float extent,float distance){
 static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
     float best=1.e19f;
     V pos=v(0,0,0);
-    for(int j=0;j<8;j++){
+    V body=v(0,0,0);
+    if(stage==4){
+        Item *goal=&items[closest];
+        body=mul(project(goal->pos),1/scale);
+        body.z*=parts[goal->start].half.x;
+    }
+    for(int j=0;j<(stage==4?10:8);j++){
         float u=j==2||j==4||j==6?-1:j==3||j==5||j==7?1:0;
         float w=j==0||j==4||j==5?-1:j==1||j==6||j==7?1:0;
         float sx=clamp(x+u*(pad+24),pad+15,width-pad-15);
@@ -338,9 +375,13 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
             bottomEdge=min(bottomEdge,height-margin);
         }
         if(bottomEdge<topEdge)bottomEdge=topEdge;
-        float sy=clamp(y+w*58,topEdge,bottomEdge);
+        float sy=clamp(j>=8?body.y+(j==8?-1:1)*(body.z+35):y+w*58,topEdge,bottomEdge);
         float dx=max(0,ab(sx-hx)-pad),dy=max(0,ab(sy-hy)-22);
         float score=ab(sx-x)+ab(sy-y)+j*2;
+        if(stage==4){
+            float a=max(0,ab(sx-body.x)-pad),b=max(0,ab(sy-body.y)-22);
+            if(a*a+b*b<(body.z+6)*(body.z+6))score+=390;
+        }
         if(ab(sx-x)<pad+10&&ab(sy-y)<33)score+=370;
         if(dx<radius*1.89f+8&&dy<radius*1.27f+9)
             score+=580-2*min(139,dx+dy);
@@ -420,7 +461,7 @@ static void modal(void){
     panel(x-151,y-134,302,268,24,INK,.95f,0);
     panel(x-151,y-134,302,268,24,LILAC,.42f,1);
     center("POCKET  GRAVITY",x,y-101,13,ICE);
-    center(won?"太陽を吸収！":"ひとやすみ",x,y-66,27,WHITE);
+    center(won?"太陽系をすべて吸収！":"ひとやすみ",x,y-66,27,WHITE);
     if(won){
         clearText();append("最終直径  ");measure(diam);
         center(buf,x,y-26,17,GOLD);

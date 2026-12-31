@@ -69,7 +69,7 @@ static float texNoise(float x,float y,int k){
 static V atlasMix(V a,V b,float f){return add(a,mul(sub(b,a),sat(f)));}
 static uint color24(V c){return ((uint)c.x<<16)|((uint)c.y<<8)|(uint)c.z;}
 static V seaTint(float y,float cloud){
-    return atlasMix(atlasMix(v(8,113,202),v(18,46,129),ab(y)),v(245,251,255),cloud);
+    return atlasMix(atlasMix(v(9,136,226),v(14,54,167),ab(y)),v(245,251,255),cloud);
 }
 /* Scan-convert paths once at startup. RGB contains the finished surface.
    Alpha packs region (top three bits) and cloud coverage (low five). */
@@ -117,6 +117,8 @@ static unsigned char *earthMap(void){
             if(id==4 && ab(lat-32)<4 && lon>73 && lon<95)frost=f*2-1;
             c=atlasMix(c,v(234,248,250),frost);
         }else if(lat<-65-f*13 || lat>78+f*9){
+            /* Polar ice leaves with the adjoining hemisphere's Americas. */
+            id=lat<0?2:1;
             c=atlasMix(v(168,219,234),v(245,251,255),f+.25f);
         }else if(j>0 && j<255){
             int shore=land[j][(i+1)&511];
@@ -158,8 +160,7 @@ static int earthId(V n){
     return i?1<<(i-1):0;
 }
 static uint oceanColor(V n){
-    unsigned char *t=earthPixel(n);
-    return t[3]<32 ? ((uint)t[0]<<16)|((uint)t[1]<<8)|t[2] : color24(seaTint(n.y,(t[3]&31)/31.f));
+    return color24(seaTint(n.y,0));
 }
 
 /* One set of formulae for both the smooth GPU spheres and CPU fragments.
@@ -188,34 +189,78 @@ static uint oceanColor(V n){
         band=dye(band,rgb(255.,225.,167.),1.35-abs(r-1.1)*2.); \
         return dye(band,dye(rgb(181.,62.,30.),rgb(252.,161.,93.),.4+.21*sin(15.*r+b)+.08*d),1.65-1.6*r+.13*b); \
     } \
-    float flare=.54+.23*b+.20*d+.18*sin(35.*z+32.*x+2.*a+5.*b); \
-    if(kind<5.5)return dye(rgb(255.,85.,5.),rgb(255.,247.,142.),flare); \
-    return dye(rgb(69.,149.,255.),rgb(246.,255.,255.),flare+.1);
+    if(kind<5.5){ \
+        float flare=.54+.23*b+.20*d+.18*sin(35.*z+32.*x+2.*a+5.*b); \
+        return dye(rgb(255.,85.,5.),rgb(255.,247.,142.),flare); \
+    } \
+    if(kind<6.5){ \
+        float rock=.47+.10*a+.15*b+.18*d+.07*sin(141.*x+130.*z+4.*d); \
+        float m=pit(n,-.28,-.07,.96,.17)+pit(n,.26,.46,.85,.12)+pit(n,.49,-.1,.86,.17) \
+              +pit(n,.07,-.54,.84,.088)+pit(n,-.64,.38,.67,.094)+pit(n,-.39,.4,-.83,.19); \
+        return dye(rgb(82.,67.,65.),rgb(210.,190.,162.),rock+m); \
+    } \
+    if(kind<7.5){ \
+        float swirl=5.*x+3.*z-13.*y*y+.8*a+.28*b; \
+        float veil=.49+.24*sin(swirl)+.18*sin(2.7*swirl+.6*b)+.12*sin(5.2*swirl+d)+.11*f; \
+        return dye(rgb(202.,111.,34.),rgb(255.,243.,193.),veil); \
+    } \
+    if(kind<8.5){ \
+        float h=y+.003*b+.002*d; \
+        float belt=.53+.18*sin(h*18.)+.07*sin(h*58.)+.046*sin(h*176.)+.20*clip(1.-abs(y)*5.); \
+        vec3 sand=dye(rgb(151.,102.,65.),rgb(254.,237.,185.),belt); \
+        return dye(sand,rgb(126.,143.,142.),clip((abs(y)-.51)*1.68)); \
+    } \
+    if(kind<9.5){ \
+        float polar=.976*x+.218*y; \
+        float haze=.50+.10*polar+.06*sin(17.*polar)+.046*f+.36*clip((polar-.47)*3.); \
+        return dye(rgb(38.,152.,186.),rgb(205.,255.,245.),haze); \
+    } \
+    float storm=(x+.30)*(x+.30)*23.+(y+.25)*(y+.25)*111.+(z-.92)*(z-.92)*7.; \
+    float h=y+.036*clip(1.8-storm)+.008*b; \
+    float wind=.51+.18*sin(h*14.)+.1*sin(h*29.)+.04*sin(h*83.)+.07*f; \
+    vec3 deep=dye(rgb(15.,34.,145.),rgb(60.,158.,254.),wind); \
+    deep=dye(deep,rgb(15.,45.,127.),1.6-1.7*storm); \
+    return dye(deep,rgb(203.,226.,255.),clip((sin(36.*h)+.12*d-.87)*6.)*clip(.65*b+.4*a+.18));
 #define ORB_PIT \
     float t=((n.x-x)*(n.x-x)+(n.y-y)*(n.y-y)+(n.z-z)*(n.z-z))/(s*s); \
     return .28*clip(1.-abs(t-1.)*3.)-.37*clip(1.5-2.*t);
 #define ORB_TEXT_(...) #__VA_ARGS__
 #define ORB_TEXT(...) ORB_TEXT_(__VA_ARGS__)
 static const char planet_glsl[]=
-"uniform sampler2D land; uniform float sunk;"
+"uniform sampler2D land;uniform vec4 peel[5];"
 "float clip(float x){return clamp(x,0.,1.);}"
 "vec3 rgb(float r,float g,float b){return vec3(r,g,b)/255.;}"
 "vec3 dye(vec3 a,vec3 b,float t){return mix(a,b,clip(t));}"
 "float pit(vec3 n,float x,float y,float z,float s){" ORB_TEXT(ORB_PIT) "}"
+/* Peel distances are chord lengths on the unit sphere, in atlas space.
+   WebGL 1 supports constant indices for fragment shader uniform arrays. */
+"float sweep(vec4 p,vec3 n){"
+" if(p.w<=0.)return 0.;"
+" if(p.w>=2.02)return 1.;"
+" return smoothstep(-.014,.014,p.w-length(n-p.xyz));"
+"}"
+"vec3 terrain(vec2 cell,vec3 sea,vec4 masks,float fifth,float mist){"
+" vec4 tex=texture2D(land,(cell+.5)/vec2(512.,256.));"
+" float code=floor(tex.a*255.+.5),id=floor(code/32.);"
+" float w=id<.5?1.:id<1.5?masks.x:id<2.5?masks.y:id<3.5?masks.z:id<4.5?masks.w:fifth;"
+" vec3 water=mix(sea,rgb(245.,251.,255.),mod(code,32.)*mist);"
+" return mix(tex.rgb,water,w);"
+"}"
 "vec3 planet(vec3 n,float kind){"
 " if(kind<1.5){"
-"  vec2 st=vec2(.430555556+atan(n.x,n.z)/6.28318531,.5+asin(clamp(n.y,-1.,1.))/3.14159265);"
-"  vec3 c=texture2D(land,st).rgb;"
-"  if(sunk>.5){"
-"   vec2 dims=vec2(512.,256.);"
-"   float k=floor(texture2D(land,(floor(st*dims)+.5)/dims).a*255.+.5);"
-"   float id=floor(k/32.);"
-"   if(id>.5 && mod(floor(sunk/exp2(id-1.)),2.)>.5){"
-"    c=dye(rgb(8.,113.,202.),rgb(18.,46.,129.),abs(n.y));"
-"    c=dye(c,rgb(245.,251.,255.),mod(k,32.)/31.);"
-"   }"
-"  }"
-"  return c;"
+"  float last=min(min(peel[0].w,peel[1].w),min(peel[2].w,min(peel[3].w,peel[4].w)));"
+"  vec3 sea=mix(rgb(9.,136.,226.),rgb(14.,54.,167.),abs(n.y));"
+"  if(last>=2.02)return sea;"
+"  vec2 st=vec2(.430555556+atan(n.x,n.z+.0000001)/6.28318531,.5+atan(n.y,length(n.xz))/3.14159265);"
+"  if(max(max(peel[0].w,peel[1].w),max(peel[2].w,max(peel[3].w,peel[4].w)))<=0.)return texture2D(land,st).rgb;"
+"  vec4 m=vec4(sweep(peel[0],n),sweep(peel[1],n),sweep(peel[2],n),sweep(peel[3],n));"
+"  float f=sweep(peel[4],n),h=(1.-smoothstep(.12,1.62,last))/31.;"
+/* Mask each contributing texel before interpolation. A sea neighbour
+   cannot inherit a line of colour from an already removed coastline. */
+"  vec2 pos=st*vec2(512.,256.)-.5,base=floor(pos),w=fract(pos);"
+"  vec3 a=mix(terrain(base,sea,m,f,h),terrain(base+vec2(1,0),sea,m,f,h),w.x);"
+"  vec3 b=mix(terrain(base+vec2(0,1),sea,m,f,h),terrain(base+1.,sea,m,f,h),w.x);"
+"  return mix(a,b,w.y);"
 " }"
 ORB_TEXT(ORB_PAINT)
 "}";

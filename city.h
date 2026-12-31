@@ -43,6 +43,7 @@ static void streetSpan(float z){
 /* Only town terrain here. The main island supplies the land and sea. */
 static void streetGardens(void){
     for(int s=-1;s<=1;s+=2){
+        streetItem(s<0?"西の農地":"東の農地",0,0,0,22,4,510);
         streetBox(65*s,-.115f,-10,4.3f,.22f,131,0x74818a);
         streetBox(0,-.129f,-10+64*s,134,.231f,4.3f,0x74818a);
         streetBox(40*s,.083f,25,44,.077f,2.603f,0xaaae93);
@@ -59,8 +60,7 @@ static void streetGardens(void){
                 streetBox(x+2.984f*l,.153f,z,.187f,.033f,10.32f,0xbbcb79);
         }
     }
-    /* The smaller outlying hamlets belong to the island, beyond the
-       footprints of the individual shops and office buildings. */
+    /* Separate the gardens and footpaths from their houses. */
     static const float plots[][2]={
         {-55,-29},{-55,-41},{-53,-58},{-41,-63},{-28,-62},
         {55,-27},{54,-40},{56,-57},{41,-63},{27,-63},
@@ -69,6 +69,7 @@ static void streetGardens(void){
     };
     static const uint tiles[]={0xc7523c,0x355c79,0xa64b3b,0x306e69,0xd57943};
     for(int s=-1;s<=1;s+=2){
+        streetItem(s<0?"西の小道":"東の小道",0,0,0,25,3,440);
         streetBox(54*s,.11f,-45,16.4f,.095f,44,0x77a964);
         streetBox(37*s,.11f,-63,39,.086f,10.6f,0x8eae59);
         streetBox(60.1f*s,.157f,-45,2.22f,.05f,48,0xbca57b);
@@ -85,6 +86,7 @@ static void streetGardens(void){
         }
     }
     for(int i=0;i<(int)(sizeof(plots)/sizeof(plots[0]));i++){
+        streetItem("郊外の家",0,0,0,6.45f,3.7f,275);
         float x=plots[i][0],z=plots[i][1],h=3.18f+1.82f*(i%3==0);
         float w=6.5f+.74f*(i%3),d=5.45f+.55f*(i%2);
         streetBox(x,.165f,z,w+1.64f,.12f,d+2,0xcebd8e);
@@ -97,6 +99,7 @@ static void streetGardens(void){
         if(h>4)streetBox(x,h-.95f,z+d*.5f,w*.69f,1.22f,.175f,0x50808b);
     }
     /* A mill with four tapered canvas sails. */
+    streetItem("風車",0,0,0,10,6,490);
     float wx=38,wz=27;
     streetPole(wx,.11f,wz,wx,9.21f,wz,3.82f,2.46f,0xffedc3);
     streetPole(wx,9.21f,wz,wx,12.56f,wz,3.1f,.19f,0xb14637);
@@ -111,6 +114,7 @@ static void streetGardens(void){
         tri3(q,r,u,0xfff7e1);tri3(u,r,t,0xf5e9c2);
     }
     /* A circular garden with a pond, flowers and a gravel walk. */
+    streetItem("噴水公園",0,0,0,12,5,460);
     streetPole(-37,.12f,27,-37,.21f,27,9.34f,9.34f,0xe1c594);
     streetPole(-37,.21f,27,-37,.28f,27,7.94f,7.94f,0x65924e);
     streetPole(-37,.28f,27,-37,.58f,27,5.2f,5.2f,0xffedcf);
@@ -123,6 +127,7 @@ static void streetGardens(void){
     }
     /* Uneven orchard rows and pocket gardens inside the perimeter. */
     for(int j=0;j<54;j++){
+        if(j%6==0)streetItem("庭木",0,0,0,9,2.4f,295);
         float a=j*1.91f,x,z;
         int s=(j&1)?-1:1;
         if(j<16){x=s*(20.8f+(j/2)*5.5f);z=-68.5f+1.3f*cs(a);}
@@ -144,6 +149,7 @@ static void streetGardens(void){
         }
     }
     /* A pair of painted playing courts on the park side. */
+    streetItem("テニスコート",0,0,0,14,4,470);
     for(int j=0;j<2;j++){
         float z=16+j*18;
         streetBox(0,.107f,z,15,.066f,14,0x68aba1);
@@ -158,8 +164,8 @@ static void streetGardens(void){
     }
 }
 static void streetGrid(void){
-    streetItem("街路",0,0,0,0,0,0);
     streetGardens();
+    streetItem("街路と歩道",0,0,0,35,7,1280);
     streetBox(0,-.235f,-8,19.4f,.027f,26,0x9d8c7b);
     for(int s=-1;s<=1;s+=2){
         /* Wide avenues, their traffic islands and sidewalks. */
@@ -192,10 +198,10 @@ static void streetGrid(void){
     /* Front gardens set back from the pavement, then a plaza behind. */
     streetBox(0,-.085f,-9.63f,19.4f,.345f,11.34f,0x88be70);
     /* An empty patch marks the former floor, with a path to the street. */
-    streetBox(0,.101f,-8.875f,5.1f,.033f,3.75f,0xbeb292);
-    streetBox(0,.118f,-8.875f,4.83f,.026f,3.5f,0xcdbd9a);
+    streetBox(2,.101f,-8.875f,9.1f,.033f,3.75f,0xbeb292);
+    streetBox(2,.118f,-8.875f,8.83f,.026f,3.5f,0xcdbd9a);
     for(int j=0;j<4;j++)
-        streetBox(-.84f,.126f,-6.59f+j*.74f,1.51f,.063f,.655f,0xded3bf);
+        streetBox(-1.92f,.126f,-6.59f+j*.74f,1.51f,.063f,.655f,0xded3bf);
     streetBox(0,-.065f,-14.42f,19.4f,.355f,1.76f,0xd8d8cf);
     streetBox(0,-.085f,24.9f,19.4f,.34f,36.28f,0xa3bf76);
     streetBox(0,-.078f,-44.95f,19.4f,.35f,46.1f,0xded9c9);
@@ -356,96 +362,195 @@ static uint streetShade(uint base,float brightness){
            ((uint)min(255,((base>>8)&255)*brightness)<<8) |
            (uint)min(255,(base&255)*brightness);
 }
-static void streetCrown(V p,V radius,float twist,uint dark,uint leaves,uint tips,int conifer){
-    V band[3][11];
-    int sides=conifer?11:8;
-    p.y-=streetOriginY;
-    V low=add(p,v(0,-radius.y,0));
-    V high=add(p,v(radius.x*.21f*sn(twist),radius.y,radius.z*.26f*cs(twist)));
-    for(int j=0;j<3;j++){
-        float y=conifer?(-.85f+.53f*j):(-.61f+.607f*j);
-        float spread=conifer?(1-.285f*j):(j==1?1:j?.653f:.82f);
-        for(int k=0;k<sides;k++){
-            float a=twist+TAU*k/sides+.177f*j+.065f*cs(5*k+twist);
-            float size=spread*(1+.147f*sn(7*k+12*j+twist)+.106f*cs(2*k+twist));
-            V d=v(radius.x*(size*sn(a)+j*.058f*sn(twist)),
-                  radius.y*(y+.143f*cs(k*2.21f+twist)+.081f*sn(k+j)),
-                  radius.z*(size*cs(a)+j*.065f*cs(twist)));
-            band[j][k]=add(p,d);
-        }
+/* Limb endpoints are in street coordinates. Foliage is a triangle mesh
+   rooted at those same endpoints, local to the individual tree. */
+static void streetLimb(V a,V b,float r,float s,uint bark){
+    streetPole(a.x,a.y,a.z,b.x,b.y,b.z,r,s,bark);
+}
+static V streetLeafPoint(V p){
+    p.y-=streetOriginY;return p;
+}
+static V streetMix(V a,V b,float f){return add(a,mul(sub(b,a),f));}
+static void streetSpray(V p,float radius,float height,float twist,float lift,
+                        const uint *c,float light){
+    /* Irregular, asymmetric sprays: a ragged lower edge, folded shoulders
+       and a high point offset along the direction of the branch. */
+    V rim[11],crest[11];
+    p=streetLeafPoint(p);
+    V out=v(sn(twist),0,cs(twist));
+    V bottom=add(add(p,mul(out,-.23f*radius)),v(0,-.66f*height,0));
+    V top=add(add(p,mul(out,.4f*radius)),v(0,height,0));
+    for(int i=0;i<11;i++){
+        float a=i*TAU/11+.092f*sn(5*i+twist);
+        float lobe=1+.21f*cs(4*a+twist)+.17f*sn(7.1f*a+.6f*twist);
+        float w=radius*lobe*(1+.18f*cs(a));
+        V along=mul(out,w*cs(a));
+        V across=mul(v(out.z,0,-out.x),w*.82f*sn(a));
+        float liftY=lift*cs(a)+.24f*sn(3*a+twist);
+        rim[i]=add(add(add(p,along),across),v(0,height*(liftY-.17f),0));
+        crest[i]=add(add(add(p,mul(along,.59f)),mul(across,.76f)),
+                     v(0,height*(.5f+.38f*liftY+.21f*cs(5*a-twist)),0));
     }
-    for(int k=0;k<sides;k++){
-        int l=(k+1)%sides;
-        float b=1+.061f*sn(k*3.57f+twist);
-        tri3(low,band[0][l],band[0][k],streetShade(dark,b));
-        for(int j=0;j<2;j++){
-            V a=band[j][k],d=band[j+1][k],e=band[j+1][l],f=band[j][l];
-            tri3(a,f,e,streetShade(leaves,b*(j?1.012f:.878f)));
-            tri3(a,e,d,streetShade(j&&k%3?tips:leaves,b*.968f));
-        }
-        tri3(band[2][k],band[2][l],high,streetShade(tips,b));
+    for(int i=0;i<11;i++){
+        int j=(i+1)%11;
+        float b=light*(1+.079f*sn(5.87f*i+twist));
+        tri3(bottom,rim[j],rim[i],streetShade(c[0],b));
+        tri3(rim[i],rim[j],crest[i],streetShade(c[1],b*.86f));
+        tri3(crest[i],rim[j],crest[j],streetShade(c[1],b));
+        tri3(crest[i],crest[j],top,streetShade(c[2],b));
     }
 }
-static void streetFrond(float h,int index){
+
+/* Each needle-covered bough sweeps down, then tips upwards. */
+static void streetFir(V *stem,float h){
+    for(int level=0;level<7;level++){
+        float f=level/6.f;
+        V core=streetLeafPoint(stem[level+1]);
+        for(int k=0;k<9;k++){
+            float a=TAU*k/9+level*1.49f;
+            float reach=h*(.276f-.197f*f)*(1+.157f*sn(4.65f*k+level));
+            V dir=v(sn(a),0,cs(a)),side=v(cs(a),0,-sn(a));
+            V base=add(core,v(0,h*(.05f+.09f*f),0));
+            V tip=add(add(core,mul(dir,reach)),v(0,h*(-.032f+.052f*f),0));
+            V root=add(core,v(0,-.035f*h,0));
+            V ridge=add(add(core,mul(dir,.42f*reach)),v(0,.025f*h,0));
+            uint green=streetShade(level<3?0x25724d:0x379354,.89f+.11f*sn(a+level));
+            for(int s=-1;s<=1;s+=2){
+                V left=add(add(root,mul(dir,.39f*reach)),mul(side,s*.31f*reach));
+                V end=add(add(root,mul(dir,.86f*reach)),mul(side,s*.21f*reach));
+                end.y+=h*(.019f*cs(5*a)+.024f*f);
+                tri3(base,ridge,left,green);
+                tri3(left,ridge,end,streetShade(green,.86f));
+                tri3(end,ridge,tip,streetShade(green,1.22f));
+                tri3(left,root,base,0x195444);
+                tri3(end,root,left,0x18523e);
+                tri3(tip,root,end,0x236047);
+            }
+        }
+    }
+}
+static void streetFrond(V core,float h,int index){
     float a=index*2.399963f;
     V along=v(sn(a),0,cs(a)),side=v(cs(a),0,-sn(a));
-    V prev=v(.057f,h*.811f-streetOriginY,.023f);
-    float drop=.145f+.094f*cs(index*3.6f),reach=.334f+.063f*sn(index*1.31f);
-    uint green=index%2?0x488f3c:0x67b455;
-    for(int j=0;j<5;j++){
-        float t=(j+1)/5.f;
-        V at=add(mul(along,h*reach*t),v(.057f,h*(.811f+.159f*sn(PI*t)-drop*t*t)-streetOriginY,.023f));
-        float w=h*(.011f+.043f*sn(PI*(t-.1f)));
-        V bend=add(mul(sub(at,prev),.53f),v(0,-h*.031f,0));
-        V left=add(add(prev,bend),mul(side,w)),right=add(add(prev,bend),mul(side,-w));
-        tri3(prev,at,left,green);
-        tri3(prev,right,at,streetShade(green,.83f));
-        prev=at;
+    float drop=.174f+.137f*cs(index*3.6f),reach=.312f+.076f*sn(index*1.31f);
+    uint green=index%2?0x40933e:0x69b744;
+    V last=streetLeafPoint(core);
+    for(int j=0;j<8;j++){
+        float t=(j+1)/8.f;
+        V at=add(streetLeafPoint(core),mul(along,h*reach*t));
+        at.y+=h*(.158f*sn(PI*t)+.115f*t-drop*t*t);
+        float w=h*(.009f+.041f*sn(PI*(t-.06f)));
+        for(int s=-1;s<=1;s+=2){
+            V edge=add(mul(side,w*s),mul(along,.027f*h));
+            edge.y=-w*.72f;
+            V l=add(last,edge),r=add(streetMix(last,at,.86f),edge);
+            uint c=streetShade(green,s==1?1.05f:.83f);
+            tri3(last,at,l,c);tri3(l,at,r,streetShade(c,.89f));
+        }
+        last=at;
+    }
+}
+static void streetWillow(V p,float a,float h){
+    /* Separate pendant sprays, each bent by a different amount. */
+    p=streetLeafPoint(p);
+    V side=v(cs(a),0,-sn(a));
+    for(int j=0;j<6;j++){
+        float t=j-2.5f,drop=h*(.29f+.092f*sn(4.5f*t+a));
+        V last=add(p,mul(side,t*h*.029f));
+        for(int k=1;k<=5;k++){
+            float f=k*.2f;
+            V q=add(p,mul(side,h*(t*.031f+.019f*sn(f*4+t))));
+            q=add(q,v(h*.065f*f*sn(a),-drop*f,h*.065f*f*cs(a)));
+            V w=mul(side,h*(.026f-.017f*f));
+            uint c=streetShade(j%2?0x79af41:0x488347,1.17f-.25f*f);
+            tri3(sub(last,w),add(last,w),sub(q,w),c);
+            tri3(add(last,w),add(q,w),sub(q,w),streetShade(c,.92f));
+            last=q;
+        }
     }
 }
 static void streetTree(float x,float z,float h,int species){
     static const char *names[]={"桜の木","イチョウ","モミの木","ポプラ","ケヤキ","カエデ","ヤシの木","シダレヤナギ"};
-    const uint bark=0x86573c;
     streetItem(names[species],x,h*.5f,z,species<2?1.43f:1.81f,
                species<2?1.39f:1.69f,710);
     streetBox(0,.157f,0,1.213f,.119f,.937f,0xb8b9ad);
     streetBox(0,.217f,0,1.052f,.027f,.803f,0x916444);
-    streetPole(0,.179f,0,.041f,h*.324f,-.053f,h*.041f,h*.027f,bark);
-    streetPole(.041f,h*.324f,-.053f,.057f,h*.819f,.023f,h*.027f,h*.013f,bark);
-    if(species==2){
-        for(int j=0;j<5;j++){
-            float r=h*(.285f-.039f*j),t=j*.128f;
-            streetCrown(v(0,h*(.395f+t),0),v(r,h*(.232f-.013f*j),r),j*3.509f,
-                0x164f45,0x287b5a,j<3?0x479965:0x70b16c,1);
-        }
-    }else if(species==6){
-        for(int j=0;j<14;j++)streetFrond(h,j);
-        for(int j=0;j<3;j++)streetRound(.124f*sn(j*2),h*.771f,.124f*cs(j*2),.251f,.311f,.232f,0xb7853b);
+    const uint bark=species==0?0x674132:species==6?0x916441:0x725039;
+    /* A gently bent, tapered leader. Every fork starts on the leader or
+       another branch. The flare meets the soil rather than the pavement. */
+    V stem[8];
+    stem[0]=v(0,.226f,0);
+    float r=.031f*h;
+    for(int j=1;j<=7;j++){
+        float f=j/7.f;
+        float x=.024f*f*sn(4*f+species),w=.021f*f*cs(5*f+species);
+        float y=.129f+.104f*j;
+        if(species==6){x=.093f*f*f-.054f*f;w=.022f*f;y=.105f*j+.072f;}
+        if(species==2){x*=.3f;w*=.3f;}
+        stem[j]=v(h*x,h*y,h*w);
+        float s=h*(species==6?.021f-.006f*f:.025f-.019f*f);
+        streetLimb(stem[j-1],stem[j],r,s,streetShade(bark,1+.053f*sn(3*j)));
+        r=s;
+    }
+    for(int j=0;j<4;j++){
+        float a=species+TAU*j/4+.26f*sn(j*2);
+        V flare=v(h*.067f*sn(a),.242f,h*.067f*cs(a));
+        streetLimb(flare,streetMix(stem[0],stem[1],.42f),h*.008f,h*.024f,bark);
+    }
+    if(species==2)streetFir(stem,h);
+    else if(species==6){
+        for(int j=0;j<19;j++)streetFrond(stem[7],h,j);
+        for(int j=0;j<3;j++)
+            streetRound(stem[7].x+.113f*sn(j*2),stem[7].y-.158f,
+                        stem[7].z+.124f*cs(j*2),.232f,.308f,.216f,0xa37434);
     }else{
-        uint palette[][3]={
-            {0xcc647c,0xf896ad,0xffc7cc},{0xc77922,0xf3af27,0xffdc55},{0,0,0},
-            {0x326633,0x5b9d40,0x95c954},{0x225d48,0x398b57,0x83b848},
-            {0xa64531,0xe66138,0xffab37},{0,0,0},{0x336341,0x5e9c46,0x92c75c}
+        static const uint palette[][3]={
+            {0xb45272,0xed8ea8,0xffc4cc},{0xae661c,0xeda72b,0xffda50},{0,0,0},
+            {0x295a32,0x509542,0x9ac651},{0x225d48,0x3f8e54,0x8bbd51},
+            {0x95312c,0xe65331,0xff9432},{0,0,0},{0x2a5b30,0x55924c,0x90c850}
         };
-        uint *p=palette[species];
-        int count=species==0?12:species==1?8:species==4?11:species==5?10:species==7?12:7;
+        const uint *c=palette[species];
+        int count=species==0||species==5?11:species==3||species==7?9:10;
         for(int j=0;j<count;j++){
-            float f=(j+.25f)/count,a=2.399963f*j+species;
-            float reach=.242f*(1-.66f*f),y=.533f+.368f*f;
-            float size=.19f-.05f*f,tall=.161f;
-            if(species==0){reach=.345f*(1-.87f*f);y=.598f+.295f*f;tall=.108f+.025f*cs(j);size=.213f-.052f*f;}
-            if(species==1){reach=.151f*(1-.69f*f);y=.471f+.385f*f;tall=.191f;size=.156f-.053f*f;}
-            if(species==3){reach=.073f;y=.336f+.491f*f;tall=.226f;size=.116f-.046f*f;}
-            if(species==5){reach=.32f*(1-.76f*f);tall=.119f;size=.208f-.054f*f;}
-            if(species==7){reach=j<8?.229f:.108f;y=j<8?.542f+.107f*sn(j*2):.807f;
-                tall=j<8?.311f:.213f;size=j<8?.112f:.196f;}
-            float u=h*reach*sn(a),w=h*reach*cs(a);
-            float base=h*min(y-.143f,.317f+.324f*f);
-            float tipY=species==7&&j<8?h*.776f:y*h;
-            streetPole(.049f,base,-.014f,u*.63f,base+(tipY-base)*.29f,w*.63f,h*.018f,h*.011f,bark);
-            streetPole(u*.63f,base+(tipY-base)*.29f,w*.63f,u,tipY,w,h*.011f,h*.006f,bark);
-            streetCrown(v(u,y*h,w),v(h*size,h*tall,h*size*.896f),a,p[0],p[1],p[2],0);
+            float f=(j+.22f)/count;
+            float a=2.399963f*j+species+.17f*sn(j*5);
+            V axis=v(sn(a),0,cs(a)),side=v(cs(a),0,-sn(a));
+            float reach=.262f*(1-.69f*f),y=.569f+.324f*f;
+            float spread=.146f-.044f*f,tall=.113f,tilt=.19f;
+            if(!species||species==5){
+                reach=.305f*(1-.73f*f);y=.521f+.36f*f;
+                spread=.166f-.041f*f;tall=.091f;
+            }
+            if(species==1){
+                reach=.148f*(1-.58f*f);y=.506f+.358f*f;
+                spread=.113f-.022f*f;tall=.143f;tilt=.48f;
+            }
+            if(species==3){
+                reach=.062f*(1-.49f*f);y=.348f+.53f*f;
+                spread=.091f-.027f*f;tall=.164f;tilt=.55f;
+            }
+            if(species==7){
+                reach=j<7?.228f:.09f;y=j<7?.723f+.064f*cs(6*a):.841f;
+                spread=.168f;tall=.137f;tilt=-.22f;
+            }
+            y+=.024f*sn(3*a);reach*=1+.14f*cs(5*a);
+            float t=min(5.9f,species==3?1+4.7f*f:1.5f+3.82f*f);
+            int k=(int)t;
+            V fork=streetMix(stem[k],stem[k+1],t-k);
+            V end=add(mul(axis,h*reach),v(0,h*y,0));
+            V elbow=add(streetMix(fork,end,.51f),mul(side,h*.026f*sn(4*a)));
+            elbow.y-=h*(species==7?-.056f:.015f+.024f*cs(a));
+            V twig=add(streetMix(elbow,end,.62f),mul(side,h*spread*(j%2?.86f:-.92f)));
+            twig.y-=h*tall*.24f;
+            streetLimb(fork,elbow,h*(.015f-.006f*f),h*.009f,bark);
+            streetLimb(elbow,end,h*.0094f,h*.0038f,bark);
+            streetLimb(elbow,twig,h*.0072f,h*.0026f,bark);
+            float lit=.86f+.135f*f+.066f*sn(3.8f*j);
+            streetSpray(end,h*spread,h*tall,a,tilt,c,lit);
+            streetSpray(twig,h*spread*.73f,h*tall*.81f,a+.74f,tilt,c,lit*.94f);
+            if(species==7&&j<7)streetWillow(end,a,h);
         }
+        streetSpray(stem[7],h*(species==3?.083f:.14f),h*.143f,species,.14f,c,1);
         if(!species)for(int j=0;j<6;j++)
             streetBox(.596f*cs(j*4),.141f,.736f*sn(j*3),.133f,.033f,.088f,0xffc0cf);
     }

@@ -6,7 +6,7 @@
 "uniform vec4 u, p; uniform vec3 eye;\n"
 
 static const char sky_fs[] = 
-"uniform vec4 u,p; uniform vec3 eye;uniform vec2 tilt;uniform float gone,focal;"
+"uniform vec4 u,p; uniform vec3 eye;uniform vec2 tilt;uniform float gone,focal;uniform mat3 atlasFrame;"
 "uniform float world;"
 "vec3 hash(vec2 q){"
 " vec3 a=fract(q.xyx*vec3(.1031,.1137,.0973));"
@@ -38,6 +38,7 @@ static const char sky_fs[] =
 "   vec3 ray=normalize(vec3(a.x,tilt.y*a.y-tilt.x,-tilt.x*a.y-tilt.y));"
 "   float zoom=p.w*(world<1.5?.001:1.);"
 "   vec3 o=(eye+vec3(0.,tilt)*p.w)*(world<1.5?.001:1.);"
+"   if(world<.5){o=o*.01+vec3(0.,.00104,-.00855);zoom*=.01;}"
 "   o.y+=.0014;"
 "   vec3 orig=o+vec3(0.,6371.,0.);"
 "   float b=-dot(ray,orig);"
@@ -56,7 +57,7 @@ static const char sky_fs[] =
 "     float sp=smoothstep(.89,1.,wave)*smoothstep(.65,.93,cloud(w*vec2(50.,40.)+t));"
 "     vec3 ocean=water+sp*.33+wave*.014;"
 "     if(zoom>150.){"
-"       vec3 norm=vec3(n.x,.57357644*n.y-.81915204*n.z,.81915204*n.y+.57357644*n.z);"
+"       vec3 norm=atlasFrame*n;"
 "       vec3 tex=planet(norm,1.);"
 "       tex*=.49+.68*max(0.,dot(n,vec3(-.45,.80,.39)));"
 "       tex+=.72*vec3(.28,.62,1.)*pow(1.-clamp(dot(n,-ray),0.,1.),2.7);"
