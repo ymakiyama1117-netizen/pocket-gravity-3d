@@ -17,7 +17,7 @@ p{text-align:center;position:absolute;top:40%;width:100%;font:16px system-ui}
 <canvas id="hud" aria-label="ドラッグで移動し、上昇・下降で高さを調整。机の鉛筆から始めて宇宙を吸い込もう。"></canvas>
 <p>POCKET GRAVITY…</p>
 </main>
-<script src="audio.js?v=7.2"></script>
+<script src="audio.js?v=7.4"></script>
 <script>
 'use strict';
 (async()=>{
@@ -158,7 +158,7 @@ const env={
   ink(c,a,b)
  }
 }
-const file=await fetch('journey.wasm?v=7.3')
+const file=await fetch('journey.wasm?v=7.4')
 if(!file.ok)throw Error(file.status)
 app=(await WebAssembly.instantiate(await file.arrayBuffer(),{env})).instance.exports
 mem=new Uint8Array(app.memory.buffer)

@@ -7,7 +7,7 @@ function orbitMusic(ac,app){
   const f=ac.createBiquadFilter();f.type=type;f.frequency.value=hz;f.Q.value=.61
   return f
  }
- const piano=gain(),strings=gain(),stars=gain(),mix=gain(1),out=gain(),wet=gain()
+ const piano=gain(),strings=gain(),stars=gain(),mix=gain(.715),out=gain(),wet=gain()
  const bass=filter('highpass',240),air=filter('lowpass',4400)
  piano.connect(bass).connect(mix);strings.connect(mix)
  stars.connect(filter('highpass',1500)).connect(mix)
@@ -36,7 +36,7 @@ function orbitMusic(ac,app){
   }
   return a
  }
- let tail=1,buffer,glints,sources=[],start=0,offset=0,last=-2,flags=-1,session=-1
+ let bed=.715,tail=1,buffer,glints,sources=[],start=0,offset=0,last=-2,flags=-1,session=-1
  const ramp=(param,x,t,tau)=>param.setTargetAtTime(x,t,tau)
  function update(){
   if(!buffer)return
@@ -63,6 +63,13 @@ function orbitMusic(ac,app){
   if(f!==flags||reset||level!==tail)ramp(out.gain,f&7?0:level,t,f&7?.007:level<1?.042:.12)
   tail=level
   flags=f
+  // Keep the melody present, leaving room for small contacts. Ease the
+  // accompaniment back on a fracture, never on each individual grain.
+  const target=.715-.074*Math.max(0,(p-.38)/.62)-.085*app.score(4)
+  if(reset||Math.abs(target-bed)>.003){
+   ramp(mix.gain,target,t,reset?.035:target<bed?.024:.23)
+   bed=target
+  }
   if(!reset&&Math.abs(p-last)<.005)return
   last=p
   const curve=(a,b)=>{const v=Math.min(1,Math.max(0,(p-a)/(b-a)));return v*v*(3-2*v)}

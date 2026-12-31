@@ -85,7 +85,7 @@ static const Contact fractures[FX_TYPES][PARTIALS]={
 };
 
 /* No sound event touches the simulation RNG. The old air current even
-   keeps its own noise stream, independent of texture and bubble count. */
+   keeps its own noise stream, independent of texture and arrival density. */
 static uint voiceSeed;
 static float variation(void){
     voiceSeed=voiceSeed*1664525u+1013904223u;
@@ -99,14 +99,15 @@ typedef struct {
     float left;
 } Break;
 typedef struct {
-    float age,life,phase,hz,depth,gain;
-} Pop;
+    float age,life,hz,grain,gain,low,body,edge;
+} Scratch;
 typedef struct {
     Break breaks[BURSTS];
     float pending[FX_TYPES],cool[FX_TYPES],spacing;
-    Pop pops[3];
-    int count,previous;
-    float wait,load,streak,lift,room,recent,mass;
+    Scratch scratch[4];
+    int count;
+    uint seed;
+    float wait,load,recent,mass;
 } FxState;
 static FxState fx;
 
@@ -198,62 +199,61 @@ static void fxArrive(int count,float share){
     fx.count+=count;
     fx.load+=share;
 }
+/* Dry, closely spaced contacts at the event horizon. There is no
+   pitch sweep or sustained tone. The low pass keeps the edge soft,
+   and the other pole takes out the rumble under the original air. */
+static float gritRandom(void){
+    fx.seed=fx.seed*1664525u+1013904223u;
+    return (float)(fx.seed>>8)*(1.f/16777216.f);
+}
 static void fxSwallow(float seconds){
     fx.wait=max(0,fx.wait-seconds);
-    fx.room+=seconds;
-    if(fx.room>.31f){fx.streak=0;fx.lift=0;fx.previous=0;}
     float decay=1/(1+seconds*13);
     fx.recent=fx.recent*decay+fx.count;
     fx.mass=fx.mass*decay+fx.load;
     if(!fx.count)return;
-    fx.room=0;
     float density=fx.recent/(fx.recent+91.f);
     float weight=sat(.58f*density+.42f*sat(4*fx.mass));
+    int count=fx.count;
     fx.count=0;fx.load=0;
     if(fx.wait>0)return;
-    int j=0;
-    while(j<3&&fx.pops[j].life>0)j++;
-    if(j==3)return;
-    Pop *p=&fx.pops[j];
-    float r=variation();
-    /* Small bright pops lift a run. A broad, round gulp answers after
-       a cluster, sooner under a heavier flow. Never a fixed pattern. */
-    int full=fx.streak>1.8f+2.7f*r-.9f*weight||(!fx.previous&&!fx.streak&&weight>.74f);
-    fx.previous=full;
-    if(full){
-        fx.lift=0;fx.streak=0;
-    }else{
-        fx.streak+=.71f+.56f*variation();
-        fx.lift=min(1,fx.lift+.13f+.20f*variation());
+    /* Groups become denser rather than louder. A single arrival has
+       only one small contact. All other grains belong to this intake. */
+    int teeth=count==1?1:2+(weight+gritRandom()>.74f)+(density+gritRandom()>1.31f);
+    float delay=0;
+    float gain=(.040f+.007f*gritRandom())*(1-.13f*density);
+    float pitch=(.90f+.21f*gritRandom())*(1+.06f*combo-.12f*weight);
+    for(int i=0;i<teeth;i++){
+        Scratch *s=fx.scratch+i;
+        s->age=-delay;
+        s->life=.012f+.012f*gritRandom()+.005f*weight;
+        s->hz=(845+390*gritRandom())*pitch;
+        s->grain=1.85f+.62f*gritRandom();
+        s->gain=gain*(i==0?1.f:.41f+.40f*gritRandom());
+        s->low=s->body=s->edge=0;
+        delay+=i==0?.007f+.006f*gritRandom():.012f+.011f*gritRandom();
     }
-    float fullness=full?.78f+.22f*weight:.12f+.42f*weight;
-    p->age=p->phase=0;
-    p->depth=fullness;
-    p->life=.072f+.078f*fullness+.025f*variation();
-    p->hz=(322-150*fullness+151*fx.lift+26*combo)*(.835f+.35f*variation());
-    p->gain=(.088f+.028f*fullness+.012f*weight)*(.79f+.32f*variation());
-    fx.wait=.096f-.037f*density+.071f*variation()+(full?.069f:0);
+    fx.wait=max(delay+.009f,.091f-.038f*density+.060f*gritRandom());
 }
-static float fxPops(float dt){
+static float fxScratch(float dt){
     float sum=0;
-    for(int i=0;i<3;i++){
-        Pop *p=fx.pops+i;
-        if(!p->life)continue;
-        p->age+=dt;
-        if(p->age>=p->life){p->life=0;continue;}
-        float t=p->age/p->life,d=p->depth;
-        /* A rounded leading impulse, a rapidly rising cavity resonance,
-           then a soft rebound. A short, higher shell carries on phones. */
-        float bend=ease(t*(4.55f-d));
-        float hz=p->hz*(.78f+(.81f-.22f*d)*bend-.32f*t);
-        p->phase+=hz*TAU*dt;
-        if(p->phase>TAU)p->phase-=TAU;
-        float env=ease(p->age*264)*(1-t)*(1-t);
-        float body=sn(p->phase);
-        float shell=sn(2*p->phase+.8f)*(1-t)*(.21f+.15f*d);
-        sum+=p->gain*env*(body+shell);
+    for(int i=0;i<4;i++){
+        Scratch *s=fx.scratch+i;
+        if(s->age>=s->life)continue;
+        s->age+=dt;
+        if(s->age<=0||s->age>=s->life)continue;
+        float phase=TAU*s->hz*s->age;
+        float k=dt*TAU*s->hz;
+        float a=2.15f*k/(1+2.15f*k);
+        s->edge+=a*(2*gritRandom()-1-s->edge);
+        s->body+=a*(s->edge-s->body);
+        s->low+=k/(1+k)*(s->body-s->low);
+        float t=1-s->age/s->life;
+        float env=ease(s->age*1040)*t*t;
+        float tick=.42f*sn(phase)+.26f*t*sn(s->grain*phase+.39f);
+        sum+=s->gain*env*(tick+2.40f*(s->body-s->low));
     }
-    return sum;
+    return sum/(1+9*ab(sum));
 }
 
 void sfx(int type){
@@ -262,7 +262,7 @@ void sfx(int type){
     if(type == 4 || mute || fxOff || paused){
         for(int i=0; i<4; i++) fxGrains[i].length = 0;
         fxAir = fxHit = fxSlow = fxLow = fxBand = fxSmooth = fxChain = 0;
-        fxSeed = 1971u;voiceSeed=83209u;fx=(FxState){0};
+        fxSeed = 1971u;voiceSeed=83209u;fx=(FxState){.seed=7343u};
     }else if(type == 1){
         /* Every absorption feeds one continuously smoothed air stream. */
         fxHit = 1;
@@ -327,7 +327,7 @@ float *audio(float rate){
             fxSmooth += min(1,8500.f*dt)*(fxLow-fxSmooth);
             mix += (.136f-.022f*fxChain)*fxAir*fxSmooth;
         }
-        mix+=fxCrumbs(dt)+fxPops(dt);
+        mix+=fxCrumbs(dt)+fxScratch(dt);
         fxBuffer[j] = (1-ease((blackTime-.68f)/1.91f))*mix/(1.f+1.8f*ab(mix));
     }
     return fxBuffer;

@@ -680,6 +680,7 @@ float score(int query){
     if(query==1)return ((!started||paused)?1:0)|(mute?2:0)|(musicOff?4:0)|(won?8:0)|(fxOff?16:0);
     if(query==2)return session;
     if(query==3)return 1-ease((blackTime-.10f)/2.32f);
+    if(query==4)return fxOff||mute?0:burst;
     if(!stage)return home?.15f+.10f*sat(houseClock/5):.11f*sat(diam/120);
     if(stage==1)return .28f+.07f*sat(diam/85);
     if(stage==2)return .36f+.025f*district;
