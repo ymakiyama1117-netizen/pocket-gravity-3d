@@ -172,9 +172,9 @@ static void top(void){
 
     int house=atHome();
     int locked=!house&&nextBig>=0&&nextBig<total&&
-               live(nextBig)&&!items[nextBig].broken&&items[nextBig].gate>diam;
-    float threshold=locked?items[nextBig].gate:stage==0?HOUSE_GATE:stage==1?COAST_GATE:0;
-    float f=threshold>previousGate?sat((diam-previousGate)/(threshold-previousGate)):1;
+               live(nextBig)&&!items[nextBig].broken&&!enough(&items[nextBig]);
+    float threshold=locked?items[nextBig].gate:stage==0?HOUSE_GATE:0;
+    float f=threshold>previousGate?sat((forecast()-previousGate)/(threshold-previousGate)):1;
     if(house){
         /* This is the house sequence's timeline. Diameter still comes
            exclusively from mass that has crossed the event horizon. */
@@ -195,7 +195,8 @@ static void top(void){
         fitLabel(r,t+15,max(20,r-a-55),12,ICE,2);
         f=space?(9-remaining)/10.f:1-(float)remaining/max(1,available);
         clearText();
-        if(!remaining&&n)append("吸収中");
+        if(!remaining&&closest>=0)append(items[closest].name);
+        else if(!remaining&&n)append("吸収中");
         else if(!remaining)append(island?items[terrain[district]].name:space?"太陽":"地球");
         else if(closest>=0)append(items[closest].name);
         else append(locked?items[nextBig].name:"吸収中");
@@ -213,7 +214,7 @@ static void top(void){
     fitLabel(a,t+36,r-a,wide?16:14,GOLD,0);
     panel(a,t+52,r-a,5,2.5f,0x4b6278,.97f,0);
     if(f>0)panel(a,t+52,max(5,(r-a)*f),5,2.5f,ICE,1,0);
-    if(chain>=2&&!house&&!won&&!paused){
+    if(chain>=2&&!won&&!paused){
         float y=t+89,shine=ease(chainFlash);
         panel(left,y-14,100,28,14,INK,.92f,0);
         panel(left,y-14,100,28,14,GOLD,.44f+.46f*shine,1);
@@ -318,11 +319,11 @@ static void nav(void){
         float y=height-((width<495&&!tiny)?160:81),w=tiny?146:touch?228:272;
         panel(cx-w/2,y-18,w,36,18,INK,.83f,0);
         center(hint,cx,y,tiny?11:14,WHITE);
-    }else if((stage==2||stage==3)&&bare>0&&!n){
+    }else if(stage==2&&!remaining&&closest>=0){
         panel(cx-83,yy-52,166,32,16,INK,.82f,0);
-        center(stage==2?"地表を一掃！":"大陸をすべて吸収！",cx,yy-36,13,GOLD);
-    }else if(n&&active>=0&&active<total){
-        clearText();append(items[active].name);
+        center("陸地を吸える！",cx,yy-36,13,GOLD);
+    }else if(n&&flowName){
+        clearText();append(flowName);
         append(burst>.1f?"を分解":"を吸収中");
         float w=width<480?155:198;
         panel(cx-w/2,yy-52,w,32,16,INK,.82f,0);
@@ -348,7 +349,10 @@ static void directionText(V rel,float extent,float distance){
     if(side)append(rel.x<0?"左":"右");
     if(depth)append(rel.z<0?"奥":"手前");
     if(side||depth)append("へ");
-    if(stage==3&&!heightNeeded){
+    if(stage==4){
+        if(!at)append("星に向かって移動");
+        if(heightNeeded&&!held(1)&&!held(-1))append("　高さ自動");
+    }else if(stage==3&&!heightNeeded){
         if(!at)append("地表に沿って移動");
     }else if(assisting){
         if(at)append("　");
@@ -400,7 +404,7 @@ static V tagLocation(float x,float y,float pad,float hx,float hy,float radius){
     return pos;
 }
 static void guide(void){
-    if(!hudTarget()||arrival>.35f||burst>.61f)return;
+    if(!hudTarget()||(stage<2&&burst>.61f))return;
     V rel=sub(aim,player),q=project(aim),h=project(player);
     float extent=pull(),distance=len(rel),gap=max(0,distance-extent);
     if(distance<.000001f)return;

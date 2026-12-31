@@ -263,7 +263,7 @@ static void render(void){
     ss=tiltNow;
     cc=__builtin_sqrtf(1-ss*ss);
     V h=project(player);
-    begin(spinTime,focal,h.x,H-h.y,h.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,stage==3&&items[earth].broken,clock_s,peel,atlasAxes);
+    begin(spinTime,focal,h.x,H-h.y,h.z*diam*.5f,cam,focus.x,focus.y,focus.z,pulse+combo*.32f,ss,stage,sunk,stage==4?phase:0,clock_s,peel,atlasAxes);
     for(int i=0;i<total;i++){
         Item *o=&items[i];
         if(o->broken||!o->verts||i==earth)continue;

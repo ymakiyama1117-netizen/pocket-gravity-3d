@@ -16,10 +16,18 @@ typedef struct {
     int waiting;
     uint color;
 } Shard;
-#define MAX_SHARDS 19400
+/* All 130082 post-house fragments could coexist without blocking a
+   fracture. This is zero-initialised storage, only live slots are drawn. */
+#define MAX_SHARDS 131072
 static Shard shards[MAX_SHARDS];
 static int n,eaten,won,mute,started,paused,closest,nextBig,active,advance;
 static double area,committed;
+static float forecast(void){return __builtin_sqrtf((float)committed);}
+static int enough(Item *o){
+    if(stage==2&&o==&items[terrain[district]])return 1;
+    return forecast()>=o->gate;
+}
+static const char *flowName;
 static float combo;
 /* Count successful manual captures, never individual grains or the
    cutaway's automatic rooms. The best belongs to this page instance. */
@@ -29,7 +37,7 @@ static void chainBreak(void){
     if(home)return;
     chain=(n||grace>0)?chain+1:1;
     if(chain>peak)peak=chain;
-    grace=.62f;chainFlash=1;
+    grace=stage==4?2.7f:.62f;chainFlash=1;
 }
 static struct {V start;float w;} peel[5];
 static float clock_s,play_s,finish_s,diam,cam,pulse,chime,notice,burst,warning,spinTime;
@@ -42,7 +50,7 @@ static V aim;
 static int assisting;
 static float phase,tiltNow;
 static float pull(void){
-    return stage==0?.91f*diam+1.19f:stage==1?(.86f+.34f*ease((diam-23)/40))*diam+.12f:stage==2?diam*1.1f:stage==3?.67f*diam:.62f*diam;
+    return stage==0?.91f*diam+1.19f:stage==1?(.86f+.34f*ease((diam-23)/40))*diam+.12f:stage==2?diam*1.1f:stage==3?.67f*diam:.74f*diam+.38f*forecast();
 }
 static float cutaway(void){
     return ease(houseClock/1.25f)*(1-ease((houseClock-3.6f)/1.83f));
@@ -54,11 +62,14 @@ static float cameraGoal(void){
     }
     if(!stage)return 16+5.85f*diam+6/(diam+.4f);
     if(stage==1)return 5.4f+6.9f*diam;
-    if(stage==2)return 6.9f*diam+.0054f;
+    if(stage==2)return 6.9f*diam+.0054f+1.15f*(forecast()-diam);
     if(stage==3)return 17700+2.6f*diam;
-    return 7.2f*diam;
+    /* A head start on the zoom keeps fast-moving giants in view. Limit
+       the last pullback so the sun does not shrink to a speck on impact. */
+    float future=min(forecast(),max(320000,diam*2.6f));
+    return 7.2f*diam+4.55f*(future-diam)+(future>240000?330000:0);
 }
-static int canTake(Item *o){return live((int)(o-items))&&diam>=o->gate;}
+static int canTake(Item *o){return live((int)(o-items))&&enough(o);}
 static V randomBall(void){
     V p;
     do{p=v(noise(),noise(),noise());}while(dot(p,p)>1);
@@ -75,7 +86,7 @@ static V sample(Part *p,int j,int count,uint *color){
         V local=randomBall();
         if(kind>0){
             local=unit(local);
-            *color=(kind==1 && (sunk==31||(sunk&earthId(local))))?oceanColor(local):planetColor(local,kind);
+            *color=kind==1?oceanColor(local):planetColor(local,kind);
             if(kind==1)local=fromMap(local);
         }
         return add(p->p,v(local.x*h.x,local.y*h.y,local.z*h.z));
@@ -125,8 +136,9 @@ static void piece(Item *o,V where,uint color,float size){
 }
 static void shatter(int id){
     Item *o=&items[id];
-    if(n+o->pieces>MAX_SHARDS)return;
-    if(!stage&&id<interior)committed+=o->gain*o->gain;
+    if(o->broken||n+o->pieces>MAX_SHARDS)return;
+    committed+=(double)o->gain*o->gain;
+    flowName=o->name;
     chainBreak();
     combo=sat(combo+((n||chain>1)?.32f:.1f));
     o->broken=1;burst=1;active=id;sfx(0);
@@ -242,13 +254,22 @@ static void enter(int s){
         float k=s==1?.01f:.001f;
         V t=s==1?lot:v(0,0,0);
         player=add(mul(player,k),t);focus=add(mul(focus,k),t);
-        vel=mul(vel,k);cam*=k;diam*=k;area=(double)diam*diam;
+        vel=mul(vel,k);cam*=k;diam*=k;
+        double k2=s==1?.0001:.000001;
+        area*=k2;committed*=k2;
+        for(int i=0;i<n;i++){
+            Shard *a=&shards[i];
+            a->pos=add(mul(a->pos,k),t);a->trail=add(mul(a->trail,k),t);
+            a->origin=mul(a->origin,k);a->kick=mul(a->kick,k);
+            a->axial=mul(a->axial,k);a->ring*=k;a->edge*=k;a->m*=k2;
+        }
     }
     makeStage(s);
     if(s)remaining=surfaceCount();
-    for(int i=0;i<5;i++)peel[i].w=-1;
+    if(s!=4)for(int i=0;i<5;i++)peel[i].w=-1;
     geometry();
-    n=assisting=advance=0;active=closest=nextBig=-1;
+    assisting=advance=0;active=closest=nextBig=-1;
+    if(s==4&&chain)grace=2.7f;
     zoom=phase=0;arrival=0;
     previousGate=diam;
     if(!s)cam=cameraGoal();
@@ -259,7 +280,7 @@ void restart(void){
     n=won=eaten=paused=started=0;
     chain=peak=newRecord=0;grace=chainFlash=0;
     spinTime=clock_s=play_s=finish_s=notice=pulse=burst=chime=warning=0;
-    combo=0;committed=area=diam=1;
+    flowName=0;combo=0;committed=area=diam=1;
     seed=19761;release();sfx(4);enter(0);
     closest=0;aim=nearest(&items[0],player);
 }
@@ -268,14 +289,14 @@ static void bounds(void){
     if(stage==0){x=238;z=202;lo=-71;hi=146;}
     else if(stage==1){
         x=243;z=242;lo=.15f;hi=diam*2+5;
-    }else if(stage==2){x=z=diam*9+1;lo=-.001f;hi=diam*3+.35f;}
+    }else if(stage==2){x=z=forecast()*9+1;lo=-.001f;hi=forecast()*3+.35f;}
     else if(stage==3){
         V d=sub(player,globeCenter);
         float size=len(d);
         float base=6371+.47f*diam*ease((diam-1100)/3800);
         if(!items[earth].broken&&(size<base||size>15800))player=add(globeCenter,mul(unit(d),clamp(size,base,15800)));
         return;
-    }else{x=z=diam*7+70000;lo=-x;hi=x;}
+    }else{x=z=forecast()*7+70000;lo=-x;hi=x;}
     player.x=clamp(player.x,-x,x);player.y=clamp(player.y,lo,hi);
     player.z=clamp(player.z,-z,stage==0?146:z);
 }
@@ -286,6 +307,18 @@ static V approach(V wish){
     if(closest<0||!canTake(&items[closest])||wish.y!=0||len(wish)<.05f)return wish;
     V d=sub(aim,player),flat=v(d.x,0,d.z);
     float h=len(flat),dist=len(d),r=pull();
+    if(stage==4){
+        /* Accept either a radar bearing or the visible screen direction.
+           Steer through real space, including height. A vertical command
+           bypasses this branch completely. */
+        V screen=v(d.x,0,tiltNow*d.z-__builtin_sqrtf(1-tiltNow*tiltNow)*d.y);
+        V drag=unit(wish);
+        float facing=max(dot(unit(flat),drag),dot(unit(screen),drag));
+        if(h>.48f*r&&facing<.24f)return wish;
+        float assist=h<=.48f*r?1:.76f+.24f*ease((facing-.24f)/.5f);
+        assisting=1;
+        return mul(unit(add(mul(unit(d),assist),mul(drag,1-assist))),min(1,1.62f*len(wish)));
+    }
     if(dist>r*(stage>=3?4.1f:2.65f)||ab(d.y)<r*.22f)return wish;
     float toward=dot(unit(flat),unit(wish));
     if(toward<.45f&&h>r*.19f)return wish;
@@ -305,7 +338,7 @@ static void step(float dt){
     clock_s+=dt;spinTime+=dt*(1+.65f*pulse+.38f*combo+(n?.24f:0));
     if(won){cam+=(cameraGoal()-cam)*dt*3.15f;pulse=max(0,pulse-2*dt);return;}
     chainFlash=max(0,chainFlash-dt*2.35f);
-    if(!n&&grace>0){
+    if(!home&&!n&&grace>0){
         grace=max(0,grace-dt);
         if(!grace)chain=0;
     }
@@ -323,7 +356,8 @@ static void step(float dt){
             if(!items[i].broken&&houseClock>=(i<interior?.24f:falls[i]))shatter(i);
         }
     }else{
-        float speed=!stage?6.8f+1.93f*diam:stage==1?3+diam*1.97f:stage==2?diam*2.75f+.1f:stage==3?diam*1.7f:diam*2.4f;
+        float d=diam+.37f*(forecast()-diam);
+        float speed=!stage?6.8f+1.93f*diam:stage==1?3+diam*1.97f:stage==2?d*2.75f+.1f:stage==3?d*1.7f:d*3.4f;
         wish=approach(wish);
         wish=mul(wish,speed/max(1,len(wish)));
         vel=add(vel,mul(sub(wish,vel),min(1,dt*13)));
@@ -338,67 +372,76 @@ static void step(float dt){
             V right=unit(cross(up,atlasAxes[2]));
             atlasAxes[0]=right;atlasAxes[1]=unit(up);atlasAxes[2]=unit(cross(right,up));
             player=add(globeCenter,v(0,len(d),0));
+            /* Move the local frame, not the player, on the first roll.
+               Trail endpoints must cross the map origin with the hole. */
+            V shift=sub(player,add(globeCenter,d));
+            focus=add(focus,shift);
+            for(int i=0;i<n;i++)if(!shards[i].waiting)
+                shards[i].trail=add(shards[i].trail,shift);
         }
         for(int i=0;i<earth;i++){
             items[i].pos=add(globeCenter,mul(fromMap(earthCenter(1<<i)),6371));
+        }
+    }
+    if(stage>=3){
+        for(int i=0;i<5;i++){
             if(peel[i].w>=0){
                 peel[i].w=min(2.05f,peel[i].w+dt*1.42f);
-                if(peel[i].w>=2.02f)sunk|=items[i].land;
+                if(peel[i].w>=2.02f)sunk|=1<<i;
             }
         }
     }
-    float best=1e22f,g=1e22f;
-    closest=nextBig=-1;
-    for(int i=0;i<total;i++){
-        if(!live(i))continue;
-        Item *o=&items[i];
-        float dc=len(sub(o->pos,player));
-        if(o->gate>diam){
-            if(g>o->gate){g=o->gate;nextBig=i;}
-            if(dc<.8f*diam+o->radius*.5f&&!o->land)warning=.3f;
-            continue;
+    /* A newly fractured object can unlock another in this very tick.
+       Re-scan on a change only; every repeat consumes a unique solid or
+       advances the region. Streaming and input run once, outside the loop. */
+    for(;;){
+        int changed=0;
+        float best=1e22f,g=1e22f,reach=pull();
+        closest=nextBig=-1;
+        for(int i=0;i<total;i++){
+            if(!live(i))continue;
+            Item *o=&items[i];
+            float dc=len(sub(o->pos,player));
+            if(!enough(o)){
+                if(g>o->gate){g=o->gate;nextBig=i;}
+                continue;
+            }
+            if(!o->land&&dc-o->radius>best&&dc-o->radius>reach+len(sub(player,oldPos)))continue;
+            V point=nearest(o,player);
+            float dist=len(sub(point,player));
+            if((dist<=reach||((i==earth||stage==4)&&swept(oldPos,player,o)))&&n+o->pieces<=MAX_SHARDS){
+                shatter(i);changed=1;continue;
+            }
+            if(dist<best){best=dist;closest=i;aim=point;}
         }
-        if(!o->land&&dc-o->radius>best&&dc-o->radius>pull()+len(sub(player,oldPos)))continue;
-        V point=nearest(o,player);
-        float dist=len(sub(point,player));
-        if((dist<=pull()||((i==earth||stage==4)&&swept(oldPos,player,o)))&&n+o->pieces<=MAX_SHARDS){
-            shatter(i);continue;
+        if(!changed)break;
+        if(g<1e21f&&forecast()>=g){previousGate=g;sfx(2);}
+        if(!stage){
+            if(!home&&committed>=HOUSE_GATE*HOUSE_GATE){
+                home=1;houseClock=0;vel=v(0,0,0);assisting=0;
+                closest=nextBig=-1;release();break;
+            }
+        }else{
+            remaining=surfaceCount();
+            if(!remaining){
+                if(stage==1){enter(2);oldPos=player;}
+                else if(stage==2&&items[terrain[district]].broken){
+                    if(district==5){enter(3);oldPos=player;}
+                    else{district++;remaining=surfaceCount();previousGate=diam;}
+                }else if(stage==3&&items[earth].broken){enter(4);oldPos=player;}
+            }
         }
-        if(dist<best){best=dist;closest=i;aim=point;}
     }
-    float old=diam;
     stream(dt);
-    if(old<g&&diam>=g){
-        previousGate=g;
-        if(stage<2)notice=1.15f;
-        sfx(2);
-    }
-    /* Start the camera move on the final furniture break, while those
-       particles are still visible. Committed mass never increases diam. */
-    if(!stage&&!home&&committed>=HOUSE_GATE*HOUSE_GATE){
-        home=1;houseClock=0;vel=v(0,0,0);assisting=0;
-        closest=nextBig=-1;release();
-    }
     if(home&&!n&&houseClock>3.52f){
         int intact=0;
         for(int i=0;i<street;i++)intact+=!items[i].broken;
-        if(!intact){chain=0;grace=0;release();enter(1);return;}
+        if(!intact){release();enter(1);grace=3;return;}
     }
-    if(stage){
-        remaining=surfaceCount();
-        if(!remaining&&!n){
-            bare+=dt;
-            if(stage==1){enter(2);return;}
-            if(stage==2&&items[terrain[district]].broken){
-                if(district==5){enter(3);return;}
-                district++;bare=0;remaining=surfaceCount();previousGate=diam;
-            }else if(stage==3&&items[earth].broken){enter(4);return;}
-            else if(stage==4&&items[hub].broken){
-                newRecord=peak>record;
-                if(newRecord)record=peak;
-                won=1;finish_s=play_s;sfx(3);
-            }
-        }
+    if(stage==4&&items[hub].broken&&!n){
+        newRecord=peak>record;
+        if(newRecord)record=peak;
+        won=1;finish_s=play_s;sfx(3);
     }
     float rate=stage==3?.83f:stage==2?1.58f:3.3f;
     cam+=(cameraGoal()-cam)*dt*rate;
@@ -408,7 +451,11 @@ static void step(float dt){
     V target=player;
     if(home)target=add(player,mul(sub(v(198,136,-26),player),cutaway()));
     if(stage==3&&!items[earth].broken)target=add(player,mul(sub(globeCenter,player),(.64f-.13f*ease((diam-1450)/4100))*ease(phase/3.4f)));
-    focus=add(focus,mul(sub(target,focus),dt*7.5f));
+    if(stage==4&&closest>=0){
+        V look=sub(aim,player);
+        target=add(target,mul(unit(look),min(.085f*cam,.24f*len(look))));
+    }
+    focus=add(focus,mul(sub(target,focus),dt*(stage==4?11.5f:7.5f)));
 }
 #include "render.h"
 #include "ui.h"

@@ -113,27 +113,26 @@ static V belt(float r,float a){
     return v(r*cs(a),.158f*r*cs(a)-.24f*r*sn(a),.97f*r*sn(a));
 }
 static void buildSpace(void){
-    planetBody("月",2,v(-35000,11000,8500),1737,12000,10600,1150);
-    planetBody("水星",6,v(27000,-13000,-25000),2440,15500,13200,1250);
-    planetBody("火星",3,v(73000,21000,35700),3390,19300,17900,1470);
-    planetBody("金星",7,v(-43000,-34000,-61000),6052,23200,26100,1730);
-    planetBody("天王星",9,v(-129000,32000,29000),25362,34500,47500,2150);
-    planetBody("海王星",10,v(48000,56000,131000),24622,51500,60500,2280);
+    planetBody("月",2,v(-27800,6500,10800),1737,12000,10600,1150);
+    planetBody("水星",6,v(22800,8600,-25300),2440,15500,13200,1250);
+    planetBody("火星",3,v(61200,-7600,24300),3390,19300,17900,1470);
+    planetBody("金星",7,v(-20600,13600,67100),6052,23200,26100,1730);
+    planetBody("天王星",9,v(-117000,24000,-17600),25362,34500,47500,2150);
+    planetBody("海王星",10,v(-12000,51000,-159000),24622,51500,60500,2280);
     saturn=total;
-    planetBody("土星",8,v(239000,-68000,-71000),58232,75600,140000,3660);
+    planetBody("土星",8,v(234000,-28000,-63000),58232,75600,140000,3660);
     static const uint bands[]={0x866754,0xbba074,0xf7d99a,0xe8c192,0x987558,0xe2c69f,0xb1845c};
     for(int i=0;i<7;i++)for(int j=0;j<90;j++){
         float a=j*TAU/90,b=(j+1)*TAU/90,lo=74100+i*8370+(i>=5?4300:0),hi=lo+7980;
         V u=belt(lo,a),w=belt(lo,b),x=belt(hi,b),y=belt(hi,a);
         tri3(u,w,x,bands[i]);tri3(u,x,y,bands[i]);
     }
-    planetBody("木星",4,v(-309000,106000,-234000),69911,129000,230000,3200);
-    planetBody("太陽",5,v(-1430000,424000,356000),696340,245000,1660000,4100);
+    planetBody("木星",4,v(88000,-85000,378000),69911,129000,230000,3200);
+    planetBody("太陽",5,v(-1260000,175000,280000),696340,245000,1660000,4100);
     hub=total-1;
 }
 #include "contact.h"
 #define HOUSE_GATE 117.f
-#define COAST_GATE 63.f
 static const V lot={0,1.04f,-8.55f};
 static V transform(V p,float k,V t,int bend){
     p=add(mul(p,k),t);
@@ -178,7 +177,8 @@ static void centreBounds(int i){
     o->pos=mul(add(lo,hi),.5f);o->radius=.501f*len(sub(hi,lo));
 }
 static void makeStage(int s){
-    stage=s;sunk=0;earth=hub=saturn=-1;required=home=remaining=district=0;
+    stage=s;if(s!=4)sunk=0;
+    earth=hub=saturn=-1;required=home=remaining=district=0;
     houseClock=bare=0;
     if(!s||s>=3)total=np=nf=0;
     if(!s){
@@ -223,7 +223,7 @@ static int live(int i){
     if(items[i].broken||!items[i].pieces||home)return 0;
     if(!stage)return i<interior;
     if(stage==1)return i>=street&&i!=shore&&i<islandEnd[0];
-    if(stage==2)return i==terrain[district]?bare>=1.20f:i>terrain[district]&&i<islandEnd[district];
-    if(stage==3)return i!=earth||bare>=1.5f;
-    return i!=hub||bare>0;
+    if(stage==2)return i==terrain[district]?remaining==0:i>terrain[district]&&i<islandEnd[district];
+    if(stage==3)return i!=earth||remaining==0;
+    return i!=hub||remaining==0;
 }
